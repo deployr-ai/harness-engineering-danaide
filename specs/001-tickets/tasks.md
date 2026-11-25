@@ -84,7 +84,7 @@ Estimaciones en horas, de referencia.
   - `test_r5_obtener_ticket_es_consulta_separada_de_listar`: `GET /tickets/{id}` y `GET /tickets` responden por rutas distintas y cada una funciona sin la otra.
   - `test_r5_listar_no_reemplaza_obtener`: un ID válido sigue resolviendo a un único ticket cuando hay varios en el listado.
 
-- [ ] T6 — R5: obtención y listado como consultas separadas.
+- [x] T6 — R5: obtención y listado como consultas separadas. **Nota:** tests de caracterización. Pasan sin código nuevo, porque las rutas de obtener y listar son independientes desde T3 y T4. Por eso no hubo RED demostrable. Decisión aprobada por el responsable.
 
 ## T7 — Trazabilidad, cobertura y PR
 
