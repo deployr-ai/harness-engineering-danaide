@@ -71,7 +71,7 @@ Estimaciones en horas, de referencia.
   - `test_r4_ticket_creado_se_puede_consultar_despues`: un ticket creado en una request puede obtenerse en una request posterior.
   - `test_r4_ticket_creado_aparece_en_listado`: el ticket creado aparece en la siguiente consulta del listado.
 
-- [ ] T5 — R4: conservar el ticket durante la ejecución.
+- [x] T5 — R4: conservar el ticket durante la ejecución. **Nota:** los tests son de caracterización. Pasan sin código nuevo, porque el repositorio en memoria de T2 ya conserva los tickets durante el proceso. Por eso no hubo RED demostrable para esta tarea. Decisión aprobada por el responsable.
 
 ## T6 — R5: obtención y listado como consultas separadas
 
