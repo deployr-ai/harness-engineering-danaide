@@ -12,3 +12,6 @@ class InMemoryTicketRepository:
     def add(self, ticket: Ticket) -> Ticket:
         self._tickets[ticket.id] = ticket
         return ticket
+
+    def get(self, ticket_id: UUID) -> Ticket | None:
+        return self._tickets.get(ticket_id)

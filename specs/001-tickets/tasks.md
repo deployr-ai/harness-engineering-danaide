@@ -44,7 +44,7 @@ Estimaciones en horas, de referencia.
   - `test_r2_id_inexistente_devuelve_404`: un UUID válido que no existe devuelve 404.
   - `test_r2_id_con_formato_invalido_devuelve_404`: el valor `abc` devuelve 404.
 
-- [ ] T3 — R2: obtener ticket por ID.
+- [x] T3 — R2: obtener ticket por ID.
 
 ## T4 — R3: listar tickets
 
