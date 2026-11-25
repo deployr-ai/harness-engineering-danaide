@@ -19,6 +19,7 @@ Son propuestas revisables, no decisiones definitivas.
 | D5 | Listar sin tickets devuelve 200 con una lista vacía. | Una lista vacía es un resultado válido, no un error. | Devolver 404. | R3 |
 | D6 | Datos inválidos al crear devuelven 422 y no persisten nada. | FastAPI y Pydantic validan la entrada antes de llegar al servicio. La constitución exige validar entradas. | Aceptar la entrada y limpiar después. | R1 |
 | D7 | Sin filtros, orden configurable ni paginación en MDA-1. El orden es por fecha de creación ascendente, con desempate por ID. | Es el mínimo que hace determinístico el listado. Los filtros no están en el spec. | Orden por última modificación. | R3 |
+| D8 (PROVISORIA, pendiente de confirmación de Martín) | Contrato mínimo del ticket. Al crear, `titulo` (texto no vacío) es obligatorio y `descripcion` (texto) es opcional. La respuesta incluye `id` (UUID), `titulo` y `descripcion`. Se usa para desbloquear T2 mientras Martín responde. No se escribe en el spec. Si Martín define otros campos, D8 y los tests de T2 se reemplazan. | Ningún campo está definido en el spec, así que es una decisión técnica provisoria y no un requisito. | Esperar la respuesta de Martín antes de escribir T2. | R1, R2, R3 |
 
 ## C. Lo que el spec no contempla
 

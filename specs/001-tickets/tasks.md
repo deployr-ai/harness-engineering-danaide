@@ -26,9 +26,11 @@ Estimaciones en horas, de referencia.
 - **Crítica.** Sí.
 - **Casos de prueba.**
   - `test_r1_crea_ticket_y_devuelve_201_con_id`: la respuesta es 201 y el cuerpo incluye un UUID.
-  - `test_r1_rechaza_creacion_sin_campos_obligatorios`: 422 y no se persiste nada. Depende de la respuesta de Martín sobre los campos (C1).
+  - `test_r1_rechaza_creacion_sin_campos_obligatorios`: 422. Usa el contrato provisorio D8 (plan.md).
+  - `test_r1_rechaza_titulo_vacio`: 422 con título vacío. Usa D8.
+  - Pendiente, diferido a T4: `test_r1_rechazo_no_persiste_ticket`. La parte "no se persiste nada" de R1 solo se puede comprobar con el listado, que todavía no existe.
 
-- [ ] T2 — R1: crear ticket.
+- [ ] T2 — R1: crear ticket. **Parcial:** falta el test de no-persistencia, diferido a T4.
 
 ## T3 — R2: obtener ticket por ID
 
