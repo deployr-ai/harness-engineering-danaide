@@ -45,3 +45,11 @@ def test_r1_rechaza_titulo_vacio():
     response = client.post("/tickets", json={"titulo": ""})
 
     assert response.status_code == 422
+
+
+def test_r1_rechazo_no_persiste_ticket():
+    # Diferido desde T2: solo se comprueba con el listado de R3.
+    client = _client()
+
+    assert client.post("/tickets", json={"descripcion": "sin título"}).status_code == 422
+    assert client.get("/tickets").json() == []

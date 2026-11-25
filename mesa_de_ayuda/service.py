@@ -14,6 +14,9 @@ class TicketService:
         ticket = Ticket(id=uuid4(), titulo=data.titulo, descripcion=data.descripcion)
         return self._repository.add(ticket)
 
+    def list(self) -> list[Ticket]:
+        return self._repository.list()
+
     def get(self, raw_id: str) -> Ticket | None:
         # Un ID con formato inválido no existe: se responde igual que un ID inexistente (D4).
         try:

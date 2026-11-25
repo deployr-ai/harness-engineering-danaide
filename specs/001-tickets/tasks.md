@@ -28,9 +28,9 @@ Estimaciones en horas, de referencia.
   - `test_r1_crea_ticket_y_devuelve_201_con_id`: la respuesta es 201 y el cuerpo incluye un UUID.
   - `test_r1_rechaza_creacion_sin_campos_obligatorios`: 422. Usa el contrato provisorio D8 (plan.md).
   - `test_r1_rechaza_titulo_vacio`: 422 con título vacío. Usa D8.
-  - Pendiente, diferido a T4: `test_r1_rechazo_no_persiste_ticket`. La parte "no se persiste nada" de R1 solo se puede comprobar con el listado, que todavía no existe.
+  - `test_r1_rechazo_no_persiste_ticket`: diferido desde T2 y completado en T4. Tras un 422, el listado sigue vacío.
 
-- [ ] T2 — R1: crear ticket. **Parcial:** falta el test de no-persistencia, diferido a T4.
+- [x] T2 — R1: crear ticket. Cerrada en T4 con `test_r1_rechazo_no_persiste_ticket`.
 
 ## T3 — R2: obtener ticket por ID
 
@@ -58,7 +58,7 @@ Estimaciones en horas, de referencia.
   - `test_r3_lista_todos_los_tickets_creados`: la lista incluye cada ticket creado.
   - `test_r3_lista_tickets_en_orden_de_creacion`: el orden es por fecha de creación con desempate por ID.
 
-- [ ] T4 — R3: listar tickets.
+- [x] T4 — R3: listar tickets.
 
 ## T5 — R4: conservar el ticket durante la ejecución
 

@@ -17,6 +17,11 @@ def crear_ticket(data: TicketCreate, request: Request) -> Ticket:
     return get_service(request).create(data)
 
 
+@router.get("/tickets", response_model=list[Ticket])
+def listar_tickets(request: Request) -> list[Ticket]:
+    return get_service(request).list()
+
+
 @router.get("/tickets/{ticket_id}", response_model=Ticket)
 def obtener_ticket(ticket_id: str, request: Request) -> Ticket:
     ticket = get_service(request).get(ticket_id)
