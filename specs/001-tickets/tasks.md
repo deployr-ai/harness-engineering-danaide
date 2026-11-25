@@ -15,7 +15,7 @@ Estimaciones en horas, de referencia.
   - `test_app_es_una_aplicacion_fastapi`: `create_app()` devuelve una instancia de FastAPI.
   - `test_config_lee_variables_de_entorno`: la configuración toma sus valores del entorno y no contiene secretos fijos.
 
-- [ ] T1 — Estructura del proyecto, configuración y pytest.
+- [x] T1 — Estructura del proyecto, configuración y pytest.
 
 ## T2 — R1: crear ticket
 

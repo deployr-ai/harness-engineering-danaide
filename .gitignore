@@ -1,0 +1,11 @@
+# Entorno local
+.venv/
+
+# Secretos: nunca se versionan
+.env
+
+# Caches y reportes de pytest
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
