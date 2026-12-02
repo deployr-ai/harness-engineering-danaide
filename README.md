@@ -66,6 +66,13 @@ este entorno.
 docker compose up --build
 ```
 
+El arranque espera a PostgreSQL, aplica las migraciones pendientes y luego inicia
+la API. Para aplicar las migraciones manualmente:
+
+```sh
+docker compose run --rm migrate
+```
+
 La API queda disponible en `http://localhost:8000`. `/health/live` verifica que
 la aplicación responde y `/health/ready` verifica también la conexión a
 PostgreSQL.
@@ -74,8 +81,10 @@ Para construir la imagen de pruebas y ejecutar el smoke test contra una base
 PostgreSQL aislada:
 
 ```sh
+docker compose --profile test down
 docker compose build test
 docker compose run --rm test
+docker compose --profile test down
 ```
 
 El servicio de pruebas utiliza una base temporal separada de la base de

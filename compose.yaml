@@ -16,6 +16,17 @@ services:
       retries: 15
       start_period: 5s
 
+  migrate:
+    build:
+      context: .
+      target: runtime
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql://mesa_ayuda:mesa_ayuda_local@db:5432/mesa_ayuda
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -23,8 +34,8 @@ services:
     environment:
       DATABASE_URL: postgresql://mesa_ayuda:mesa_ayuda_local@db:5432/mesa_ayuda
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     healthcheck:

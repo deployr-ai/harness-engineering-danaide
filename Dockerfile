@@ -10,6 +10,8 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check \
     -r requirements.txt
 
 COPY app ./app
+COPY alembic.ini ./alembic.ini
+COPY migrations ./migrations
 
 FROM base AS runtime
 
