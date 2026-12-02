@@ -10,7 +10,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | --- | --- | --- | --- |
 | [x] T1 Base y Postgres | sí | — | — |
 | [x] T2 Sesión válida | sí | R12 | T1 |
-| T3 Sesión rechazada | | R13 | T2 |
+| [x] T3 Sesión rechazada | | R13 | T2 |
 | T4 Alta | sí | R1 | T2 |
 | T5 Token en las tres operaciones | sí | R14 | T4 |
 | T6 Rol que no es agente | | R15 | T4 |
@@ -59,7 +59,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 **Código.** Modelo `usuarios` (D1). `app/semilla.py` carga los dos usuarios de D13 con hash argon2, y se puede correr de nuevo sin duplicar. `POST /sesion` devuelve el JWT de D5 y el cuerpo de D19 cuando usuario y contraseña coinciden. Lifespan: crear el esquema y cargar. `tests/conftest.py` con `TestClient` y la recarga de usuarios antes de cada test. La dependencia se declara como `pyjwt` (el import es `jwt`).
 
-## T3 — Sesión rechazada
+## [x] T3 — Sesión rechazada
 
 - Criterios: R13
 - Depende de: T2

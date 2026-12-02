@@ -58,3 +58,30 @@ def test_r12_la_carga_se_puede_repetir(cliente):
         json={"usuario": "agente", "contrasena": "agente-sintetico"},
     )
     assert respuesta.status_code == 200
+
+
+def test_r13_credenciales_invalidas_no_entregan_token(cliente):
+    for usuario, contrasena in (
+        ("agente", "otra"),
+        ("desconocido", "agente-sintetico"),
+        ("Agente", "agente-sintetico"),
+        ("agente", ""),
+        ("agente", "agente-sintetico "),
+    ):
+        respuesta = cliente.post(
+            "/sesion",
+            json={"usuario": usuario, "contrasena": contrasena},
+        )
+        assert respuesta.status_code == 401, (usuario, contrasena)
+        assert respuesta.json() == {"detail": "credenciales_invalidas"}
+
+
+def test_r13_sesion_sin_usuario_o_contrasena_se_rechaza(cliente):
+    for cuerpo, codigo in (
+        ({"contrasena": "agente-sintetico"}, "usuario_obligatorio"),
+        ({"usuario": "agente"}, "contrasena_obligatoria"),
+        ({}, "usuario_obligatorio"),
+    ):
+        respuesta = cliente.post("/sesion", json=cuerpo)
+        assert respuesta.status_code == 422, cuerpo
+        assert respuesta.json() == {"detail": codigo}
