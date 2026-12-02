@@ -55,3 +55,32 @@ los cambios.
 - `specs/NNN-<tema>/spec.md`: el spec de cada fase, antes de escribir código.
 
 Todos los datos del proyecto son sintéticos: no uses datos reales de personas ni de sistemas.
+
+## Desarrollo local
+
+El entorno local requiere Docker con Docker Compose. Los valores de usuario y
+contraseña del Compose son datos sintéticos de desarrollo; no los uses fuera de
+este entorno.
+
+```sh
+docker compose up --build
+```
+
+La API queda disponible en `http://localhost:8000`. `/health/live` verifica que
+la aplicación responde y `/health/ready` verifica también la conexión a
+PostgreSQL.
+
+Para construir la imagen de pruebas y ejecutar el smoke test contra una base
+PostgreSQL aislada:
+
+```sh
+docker compose build test
+docker compose run --rm test
+```
+
+El servicio de pruebas utiliza una base temporal separada de la base de
+desarrollo. Para detener los servicios:
+
+```sh
+docker compose --profile test down
+```
