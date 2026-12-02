@@ -8,7 +8,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 | Tarea | Crítica | Criterios | Depende de |
 | --- | --- | --- | --- |
-| T1 Base y Postgres | sí | — | — |
+| [x] T1 Base y Postgres | sí | — | — |
 | T2 Sesión válida | sí | R12 | T1 |
 | T3 Sesión rechazada | | R13 | T2 |
 | T4 Alta | sí | R1 | T2 |
@@ -30,7 +30,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | T20 Campo de más | | R1 | T3, T4 |
 | T21 Mismo título | | R1 | T4 |
 
-## T1 — Base y Postgres (crítica)
+## [x] T1 — Base y Postgres (crítica)
 
 - Criterios: —
 - Depende de: —
