@@ -9,7 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from app.models import Category, Client, Identity, Session, Ticket
 
 
-def test_initial_migration_creates_expected_tables(migrated_engine) -> None:
+def test_r1_r6_r7_r8_r9_r10_r11_initial_migration_creates_expected_tables(
+    migrated_engine,
+) -> None:
     inspector = inspect(migrated_engine)
 
     assert set(inspector.get_table_names(schema="public")) == {
@@ -22,11 +24,13 @@ def test_initial_migration_creates_expected_tables(migrated_engine) -> None:
     }
 
 
-def test_models_match_the_migrated_schema(migrated_engine) -> None:
+def test_r1_r6_r7_r8_r9_r10_r11_models_match_the_migrated_schema(
+    migrated_engine,
+) -> None:
     command.check(Config("alembic.ini"))
 
 
-def test_initial_migration_creates_foreign_keys_and_unique_keys(
+def test_r1_r6_r7_r9_initial_migration_creates_foreign_keys_and_unique_keys(
     migrated_engine,
 ) -> None:
     inspector = inspect(migrated_engine)
@@ -63,7 +67,7 @@ def test_initial_migration_creates_foreign_keys_and_unique_keys(
     }
 
 
-def test_ticket_defaults_are_generated_by_postgres(migrated_engine) -> None:
+def test_r10_r11_ticket_defaults_are_generated_by_postgres(migrated_engine) -> None:
     with migrated_engine.begin() as connection:
         connection.execute(Client.__table__.insert().values(id=10001))
         category_id = connection.execute(
@@ -98,7 +102,7 @@ def test_ticket_defaults_are_generated_by_postgres(migrated_engine) -> None:
     assert ticket["level"] == 1
 
 
-def test_ticket_rejects_missing_references_and_invalid_level(
+def test_r9_r10_ticket_rejects_missing_references_and_invalid_level(
     migrated_engine,
 ) -> None:
     with migrated_engine.begin() as connection:
@@ -145,7 +149,7 @@ def test_ticket_rejects_missing_references_and_invalid_level(
                 connection.execute(Ticket.__table__.insert().values(**values))
 
 
-def test_identity_category_and_session_keys_are_unique(migrated_engine) -> None:
+def test_r1_r9_identity_category_and_session_keys_are_unique(migrated_engine) -> None:
     with migrated_engine.begin() as connection:
         connection.execute(
             Identity.__table__
