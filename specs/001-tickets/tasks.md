@@ -9,7 +9,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | Tarea | Crítica | Criterios | Depende de |
 | --- | --- | --- | --- |
 | [x] T1 Base y Postgres | sí | — | — |
-| T2 Sesión válida | sí | R12 | T1 |
+| [x] T2 Sesión válida | sí | R12 | T1 |
 | T3 Sesión rechazada | | R13 | T2 |
 | T4 Alta | sí | R1 | T2 |
 | T5 Token en las tres operaciones | sí | R14 | T4 |
@@ -42,7 +42,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 **Código.** `pyproject.toml` con Python `>=3.15`, `fastapi==0.163.1`, `pytest==9.2.0`, uvicorn, SQLAlchemy 2, `psycopg`, `pwdlib[argon2]`, `pyjwt` y `httpx`. `pythonpath = ["."]` para pytest. `compose.yaml` con el servicio `db`, imagen `postgres:18.7`, usuario `mesa`, contraseña `mesa`, base `mesa`, puerto `5432`, locale `en_US.UTF-8` y healthcheck `pg_isready`. `app/config.py` con los defaults de D4. `app/db.py` con el engine y `comprobar()`. `.env.example` con esos tres valores. `.gitignore` con `.env`, `.venv`, `__pycache__` y `.pytest_cache`.
 
-## T2 — Sesión válida (crítica)
+## [x] T2 — Sesión válida (crítica)
 
 - Criterios: R12
 - Depende de: T1
