@@ -12,7 +12,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T2 Sesión válida | sí | R12 | T1 |
 | [x] T3 Sesión rechazada | | R13 | T2 |
 | [x] T4 Alta | sí | R1 | T2 |
-| T5 Token en las tres operaciones | sí | R14 | T4 |
+| [x] T5 Token en las tres operaciones | sí | R14 | T4 |
 | T6 Rol que no es agente | | R15 | T4 |
 | T7 Campos del alta | | R2 | T3, T4 |
 | T8 Prioridad | | R3 | T3, T4 |
@@ -90,7 +90,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 **Código.** Modelo `tickets` con columnas `TEXT` y sin unicidad de título. `POST /tickets` exige un token vigente de rol `agente`, persiste los cinco campos, fija `abierto` y nivel `1`, y responde 201 con D18. La fixture borra los tickets antes de cada test.
 
-## T5 — Token en las tres operaciones (crítica)
+## [x] T5 — Token en las tres operaciones (crítica)
 
 - Criterios: R14
 - Depende de: T4

@@ -45,7 +45,12 @@ def exigir_agente(authorization: str | None = Header(default=None)):
     if esquema != "Bearer" or not token:
         raise HTTPException(status_code=401, detail="token_invalido")
     try:
-        datos = jwt.decode(token, TOKEN_SECRETO, algorithms=["HS256"])
+        datos = jwt.decode(
+            token,
+            TOKEN_SECRETO,
+            algorithms=["HS256"],
+            options={"require": ["exp"]},
+        )
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="token_invalido")
     if datos.get("rol") != "agente":
