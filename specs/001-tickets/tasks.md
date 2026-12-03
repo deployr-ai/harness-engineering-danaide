@@ -11,7 +11,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T1 Base y Postgres | sí | — | — |
 | [x] T2 Sesión válida | sí | R12 | T1 |
 | [x] T3 Sesión rechazada | | R13 | T2 |
-| T4 Alta | sí | R1 | T2 |
+| [x] T4 Alta | sí | R1 | T2 |
 | T5 Token en las tres operaciones | sí | R14 | T4 |
 | T6 Rol que no es agente | | R15 | T4 |
 | T7 Campos del alta | | R2 | T3, T4 |
@@ -74,7 +74,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 **Código.** `app/errores.py`: cuerpo `{"detail": "<codigo>"}` y el manejador que convierte la validación de Pydantic en un solo código. Comparar usuario y contraseña tal cual. El desajuste responde 401 `credenciales_invalidas`. El campo ausente responde 422.
 
-## T4 — Alta (crítica)
+## [x] T4 — Alta (crítica)
 
 - Criterios: R1
 - Depende de: T2

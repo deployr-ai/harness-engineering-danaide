@@ -2,7 +2,7 @@ import time
 from contextlib import asynccontextmanager
 
 import jwt
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import TOKEN_HORAS, TOKEN_SECRETO
 from app.db import engine
 from app.errores import validacion
-from app.modelos import Base, Usuario
+from app.modelos import Base, Ticket, Usuario
 from app.semilla import cargar, hasher
 
 
@@ -29,6 +29,27 @@ app.add_exception_handler(RequestValidationError, validacion)
 class Credenciales(BaseModel):
     usuario: str
     contrasena: str
+
+
+class TicketNuevo(BaseModel):
+    titulo: str
+    cliente: str
+    descripcion: str
+    prioridad: str
+    categoria: str
+
+
+def exigir_agente(authorization: str | None = Header(default=None)):
+    esquema, _, token = (authorization or "").partition(" ")
+    if esquema != "Bearer" or not token:
+        raise HTTPException(status_code=401, detail="token_invalido")
+    try:
+        datos = jwt.decode(token, TOKEN_SECRETO, algorithms=["HS256"])
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="token_invalido")
+    if datos.get("rol") != "agente":
+        raise HTTPException(status_code=403, detail="rol_no_autorizado")
+    return datos
 
 
 @app.post("/sesion")
@@ -49,3 +70,30 @@ def iniciar_sesion(cuerpo: Credenciales):
             algorithm="HS256",
         )
     return {"token": token, "tipo": "bearer"}
+
+
+@app.post("/tickets", status_code=201)
+def crear_ticket(cuerpo: TicketNuevo, _agente=Depends(exigir_agente)):
+    with Session(engine) as sesion:
+        ticket = Ticket(
+            titulo=cuerpo.titulo,
+            cliente=cuerpo.cliente,
+            descripcion=cuerpo.descripcion,
+            prioridad=cuerpo.prioridad,
+            categoria=cuerpo.categoria,
+            estado="abierto",
+            nivel=1,
+        )
+        sesion.add(ticket)
+        sesion.commit()
+        sesion.refresh(ticket)
+        return {
+            "id": ticket.id,
+            "titulo": ticket.titulo,
+            "cliente": ticket.cliente,
+            "descripcion": ticket.descripcion,
+            "prioridad": ticket.prioridad,
+            "categoria": ticket.categoria,
+            "estado": ticket.estado,
+            "nivel": ticket.nivel,
+        }
