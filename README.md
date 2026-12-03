@@ -73,11 +73,28 @@ la API. Para aplicar las migraciones manualmente:
 docker compose run --rm migrate
 ```
 
+La carga de datos sintéticos es explícita y no se ejecuta automáticamente. Definí
+en el entorno local valores sintéticos para `MDA_SEED_PASSWORD_CLIENT_10001`,
+`MDA_SEED_PASSWORD_CLIENT_10002`, `MDA_SEED_PASSWORD_SUPPORT` y
+`MDA_SEED_PASSWORD_OPERATIONS`, y pasalos al servicio al ejecutar:
+
+```sh
+docker compose run --rm \
+  -e MDA_SEED_PASSWORD_CLIENT_10001 \
+  -e MDA_SEED_PASSWORD_CLIENT_10002 \
+  -e MDA_SEED_PASSWORD_SUPPORT \
+  -e MDA_SEED_PASSWORD_OPERATIONS \
+  api python -m app.seed
+```
+
+El comando crea los clientes, identidades y categorías sintéticos; almacena las
+contraseñas con Argon2id. No guardes los valores de las variables en el repositorio.
+
 La API queda disponible en `http://localhost:8000`. `/health/live` verifica que
 la aplicación responde y `/health/ready` verifica también la conexión a
 PostgreSQL.
 
-Para construir la imagen de pruebas y ejecutar el smoke test contra una base
+Para construir la imagen de pruebas y ejecutar la suite contra una base
 PostgreSQL aislada:
 
 ```sh
