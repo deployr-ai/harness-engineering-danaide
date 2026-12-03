@@ -20,8 +20,9 @@ spec está escrito y el equipo lo revisó.
 2. **Historia.** Leer la historia `MDA-n`:
    - si está conectado el MCP de GitHub, leer el issue cuyo título empieza con `MDA-n`;
    - si no, leer la sección «Historias cargadas en Jira» del `README.md`.
-3. **Rama.** `git switch main`, `git pull` y `git switch -c MDA-n-<slug>` (slug corto en minúsculas,
-   con guiones).
+3. **Rama.** Desde la rama base del grupo (normalmente `main`, actualizada con `git pull`):
+   `git switch -c MDA-n-<slug>` (slug corto en minúsculas, con guiones). Si no está claro cuál es la
+   rama base, preguntar.
 4. **Contexto.** Leer `constitution.md` y los specs de las fases ya cerradas, para no repetir lo que
    ya está acordado ni contradecirlo.
 5. **Entrevista.** Hacer **una pregunta por vez**, como máximo cinco, solo sobre lo que la historia
