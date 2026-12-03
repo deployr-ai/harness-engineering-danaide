@@ -46,6 +46,19 @@ Para los gates en CI, habilitar las Actions en la pestaña **Actions** del fork:
 apagadas en los forks. Si este README cambia después de hacer el fork, el botón **Sync fork** trae
 los cambios.
 
+## Levantar el proyecto
+
+```
+docker compose up --build
+```
+
+Levanta PostgreSQL y la API. La documentación interactiva (Swagger) queda en
+http://localhost:8000/docs. Para correr las pruebas dentro del contenedor:
+
+```
+docker compose exec api pytest
+```
+
 ## Cómo trabajamos
 
 - `constitution.md`: los acuerdos del proyecto. Cambian poco y con acuerdo del equipo.

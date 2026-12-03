@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -63,6 +64,11 @@ def a_dict(ticket: Ticket):
         "estado": ticket.estado,
         "nivel": ticket.nivel,
     }
+
+
+@app.get("/", include_in_schema=False)
+def raiz():
+    return RedirectResponse(url="/docs")
 
 
 @app.post("/sesion")
