@@ -17,7 +17,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | T7 Campos del alta | | R2 | T3, T4 |
 | T8 Prioridad | | R3 | T3, T4 |
 | T9 Categoría | | R4 | T3, T4 |
-| T10 Consulta | | R5 | T4 |
+| [x] T10 Consulta | | R5 | T4 |
 | T11 Identificador ausente o mal formado | | R6 | T3, T10 |
 | [x] T12 Listado | sí | R7 | T4 |
 | T13 Filtros juntos | | R8 | T12 |
@@ -161,15 +161,15 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Aceptar solo `acceso`, `hardware`, `software`, `conectividad`, sin recortar. El resto: 422 `categoria_invalida`.
 
-## T10 — Consulta
+## [x] T10 — Consulta
 
 - Criterios: R5
 - Depende de: T4
 - Decisiones: D7, D18
 
-**Test.** `test_consulta_un_ticket_existente` en `tests/test_consulta.py`. Crea con el agente y hace `GET /tickets/{id}` con el mismo token. Espera 200 y el mismo ticket que devolvió el alta.
+**Test.** `test_r5_consulta_un_ticket_existente` en `tests/test_consulta.py`. Crea con el agente y hace `GET /tickets/{id}` con el mismo token. Espera 200 y el mismo ticket que devolvió el alta.
 
-**Ver fallar.** `pytest tests/test_consulta.py::test_consulta_un_ticket_existente -q`. Falla con 404: la ruta de consulta todavía no existe.
+**Ver fallar.** `pytest tests/test_consulta.py::test_r5_consulta_un_ticket_existente -q`. Falla con 404: la ruta de consulta todavía no existe.
 
 **Código.** `GET /tickets/{id}` para un agente, leyendo de la base el ticket persistido. Misma forma que el alta.
 

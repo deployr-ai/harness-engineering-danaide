@@ -103,6 +103,15 @@ def crear_ticket(cuerpo: TicketNuevo, _agente=Depends(exigir_agente)):
         return a_dict(ticket)
 
 
+@app.get("/tickets/{id}")
+def consultar_ticket(id: int, _agente=Depends(exigir_agente)):
+    with Session(engine) as sesion:
+        ticket = sesion.get(Ticket, id)
+        if ticket is None:
+            raise HTTPException(status_code=404, detail="identificador_inexistente")
+        return a_dict(ticket)
+
+
 @app.get("/tickets")
 def listar_tickets(_agente=Depends(exigir_agente)):
     with Session(engine) as sesion:
