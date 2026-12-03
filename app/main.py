@@ -4,8 +4,33 @@ import os
 
 import psycopg
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from app.auth import InvalidCredentials, authenticate_and_create_session
 
 app = FastAPI(title="Mesa de Ayuda")
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/auth/login")
+def login(request: LoginRequest) -> dict[str, str | int]:
+    try:
+        session = authenticate_and_create_session(request.username, request.password)
+    except InvalidCredentials:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "invalid_credentials"},
+        ) from None
+
+    return {
+        "access_token": session.access_token,
+        "token_type": "Bearer",
+        "expires_in": session.expires_in,
+    }
 
 
 @app.get("/health/live")

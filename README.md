@@ -90,6 +90,12 @@ docker compose run --rm \
 El comando crea los clientes, identidades y categorías sintéticos; almacena las
 contraseñas con Argon2id. No guardes los valores de las variables en el repositorio.
 
+`POST /auth/login` recibe `username` y `password`. Si las credenciales son
+válidas, devuelve `access_token`, `token_type: "Bearer"` y `expires_in` en
+segundos. La duración predeterminada es 3600 segundos y se puede configurar con
+`MDA_SESSION_TTL_SECONDS`. Las credenciales inválidas responden con HTTP 401 y
+el mismo error genérico para un username inexistente o un password incorrecto.
+
 La API queda disponible en `http://localhost:8000`. `/health/live` verifica que
 la aplicación responde y `/health/ready` verifica también la conexión a
 PostgreSQL.

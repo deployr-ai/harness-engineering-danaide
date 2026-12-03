@@ -1,0 +1,162 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.engine import Engine
+
+from app.main import app
+from app.models import Identity, Session
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SYNTHETIC_PASSWORDS = {
+    "MDA_SEED_PASSWORD_CLIENT_10001": "synthetic-client-10001-password",
+    "MDA_SEED_PASSWORD_CLIENT_10002": "synthetic-client-10002-password",
+    "MDA_SEED_PASSWORD_SUPPORT": "synthetic-support-password",
+    "MDA_SEED_PASSWORD_OPERATIONS": "synthetic-operations-password",
+}
+
+
+@pytest.fixture
+def auth_context(migrated_engine: Engine):
+    _clear_test_data(migrated_engine)
+    seed_environment = os.environ.copy()
+    seed_environment.update(SYNTHETIC_PASSWORDS)
+    _run_seed(seed_environment)
+
+    with TestClient(app) as client:
+        yield client, migrated_engine
+
+    _clear_test_data(migrated_engine)
+
+
+def test_r1_login_authenticates_seeded_roles_and_binds_client(
+    auth_context: tuple[TestClient, Engine],
+) -> None:
+    client, engine = auth_context
+    accounts = (
+        (
+            "cliente-10001",
+            SYNTHETIC_PASSWORDS["MDA_SEED_PASSWORD_CLIENT_10001"],
+            "client",
+            10001,
+        ),
+        (
+            "cliente-10002",
+            SYNTHETIC_PASSWORDS["MDA_SEED_PASSWORD_CLIENT_10002"],
+            "client",
+            10002,
+        ),
+        (
+            "soporte-demo",
+            SYNTHETIC_PASSWORDS["MDA_SEED_PASSWORD_SUPPORT"],
+            "support",
+            None,
+        ),
+        (
+            "operaciones-demo",
+            SYNTHETIC_PASSWORDS["MDA_SEED_PASSWORD_OPERATIONS"],
+            "operations",
+            None,
+        ),
+    )
+    access_tokens: set[str] = set()
+
+    for position, (username, password, expected_role, expected_client_id) in enumerate(
+        accounts,
+        start=1,
+    ):
+        response = client.post(
+            "/auth/login",
+            json={"username": username, "password": password},
+        )
+
+        assert response.status_code == 200
+        payload = response.json()
+        access_token = payload["access_token"]
+        assert isinstance(access_token, str) and access_token
+        assert access_token != password
+        assert access_token not in access_tokens
+        access_tokens.add(access_token)
+        assert payload["token_type"] == "Bearer"
+        assert payload["expires_in"] == 3600
+
+        with engine.connect() as connection:
+            session = connection.execute(
+                select(
+                    Session.token_hash,
+                    Session.created_at,
+                    Session.expires_at,
+                    Identity.role,
+                    Identity.client_id,
+                )
+                .join(Identity, Session.identity_id == Identity.id)
+                .order_by(Session.id.desc())
+                .limit(1)
+            ).mappings().one()
+            session_count = connection.scalar(
+                select(func.count()).select_from(Session)
+            )
+
+        assert session_count == position
+        assert session["role"] == expected_role
+        assert session["client_id"] == expected_client_id
+        assert session["token_hash"] != access_token
+        assert len(session["token_hash"]) == 64
+        assert session["created_at"].tzinfo is not None
+        assert session["expires_at"].tzinfo is not None
+        assert abs(
+            (session["expires_at"] - session["created_at"]).total_seconds() - 3600
+        ) <= 5
+
+    assert len(access_tokens) == len(accounts)
+
+
+def test_r2_unknown_username_and_wrong_password_return_identical_errors(
+    auth_context: tuple[TestClient, Engine],
+) -> None:
+    client, engine = auth_context
+    unknown_username = client.post(
+        "/auth/login",
+        json={"username": "no-existe", "password": "synthetic-invalid-password"},
+    )
+    wrong_password = client.post(
+        "/auth/login",
+        json={
+            "username": "cliente-10001",
+            "password": "synthetic-invalid-password",
+        },
+    )
+
+    assert unknown_username.status_code == 401
+    assert wrong_password.status_code == 401
+    assert unknown_username.json() == wrong_password.json()
+    with engine.connect() as connection:
+        assert connection.scalar(select(func.count()).select_from(Session)) == 0
+
+
+def _clear_test_data(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "TRUNCATE TABLE sessions, tickets, identities, categories, clients "
+            "RESTART IDENTITY CASCADE"
+        )
+
+
+def _run_seed(environment: dict[str, str]) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "app.seed"],
+        cwd=PROJECT_ROOT,
+        env=environment,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == 0, (
+        f"Seed command exited {result.returncode}.\n"
+        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    )
