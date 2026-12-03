@@ -52,6 +52,19 @@ def exigir_agente(authorization: str | None = Header(default=None)):
     return datos
 
 
+def a_dict(ticket: Ticket):
+    return {
+        "id": ticket.id,
+        "titulo": ticket.titulo,
+        "cliente": ticket.cliente,
+        "descripcion": ticket.descripcion,
+        "prioridad": ticket.prioridad,
+        "categoria": ticket.categoria,
+        "estado": ticket.estado,
+        "nivel": ticket.nivel,
+    }
+
+
 @app.post("/sesion")
 def iniciar_sesion(cuerpo: Credenciales):
     with Session(engine) as sesion:
@@ -87,13 +100,11 @@ def crear_ticket(cuerpo: TicketNuevo, _agente=Depends(exigir_agente)):
         sesion.add(ticket)
         sesion.commit()
         sesion.refresh(ticket)
-        return {
-            "id": ticket.id,
-            "titulo": ticket.titulo,
-            "cliente": ticket.cliente,
-            "descripcion": ticket.descripcion,
-            "prioridad": ticket.prioridad,
-            "categoria": ticket.categoria,
-            "estado": ticket.estado,
-            "nivel": ticket.nivel,
-        }
+        return a_dict(ticket)
+
+
+@app.get("/tickets")
+def listar_tickets(_agente=Depends(exigir_agente)):
+    with Session(engine) as sesion:
+        tickets = sesion.scalars(select(Ticket).order_by(Ticket.id)).all()
+        return [a_dict(ticket) for ticket in tickets]

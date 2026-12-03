@@ -19,7 +19,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | T9 Categoría | | R4 | T3, T4 |
 | T10 Consulta | | R5 | T4 |
 | T11 Identificador ausente o mal formado | | R6 | T3, T10 |
-| T12 Listado | sí | R7 | T4 |
+| [x] T12 Listado | sí | R7 | T4 |
 | T13 Filtros juntos | | R8 | T12 |
 | T14 Filtro exacto | | R9 | T12 |
 | T15 Filtro por texto | | R10 | T12 |
@@ -188,7 +188,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Entero ≥ 1 que no está en la base: 404 `identificador_inexistente`. Cualquier otro segmento: 422 `identificador_invalido`, con el mismo sobre `{"detail": ...}` de T3.
 
-## T12 — Listado (crítica)
+## [x] T12 — Listado (crítica)
 
 - Criterios: R7
 - Depende de: T4
