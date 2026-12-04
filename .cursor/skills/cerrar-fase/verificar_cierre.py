@@ -1,8 +1,11 @@
 """Verifica la fase y marca el backlog solo si cada criterio tiene un test aprobado.
 
 Uso: python .cursor/skills/cerrar-fase/verificar_cierre.py
-Ejecuta pytest del entorno activo. Un test se vincula por su nombre test_r<N>_...;
-la revisión humana sigue siendo necesaria para verificar el contenido de cada test.
+Un test se vincula por su nombre test_r<N>_...; la revisión humana sigue siendo necesaria para
+verificar el contenido de cada test.
+
+Ajustar al repo del grupo: COMANDO_TESTS (abajo). Si pytest no corre o falla, el verificador
+igual lista qué criterios tienen un test con su nombre y cuáles no, y no marca nada.
 """
 import re
 import subprocess
@@ -11,10 +14,35 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+# Comando de tests. El verificador le agrega --junitxml=<archivo> al final.
+# Con Docker, por ejemplo: ['docker', 'compose', 'run', '--rm', '-v', '{tmp}:/tmp/cierre', 'api',
+# 'pytest', 'tests', '-q'] y REPORTE_EN_CONTENEDOR = '/tmp/cierre/pytest.xml'.
+COMANDO_TESTS = [sys.executable, '-m', 'pytest', 'tests', '-q']
+CARPETA_TESTS = 'tests'
+REPORTE_EN_CONTENEDOR = None  # ruta del reporte vista desde el comando, si no corre local
+
+# Un criterio es una línea que empieza con R<n> seguido de punto, dos puntos, guion o negrita:
+# «- **R1.** …», «- R1. …», «**R1. Creación:** …», «- **R1 — H4:** …», «R1. …».
+CRITERIO = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?R(\d+)(?:\*\*|\s*[.:)–—-])', re.M | re.I)
+TEST_POR_NOMBRE = re.compile(r'^\s*(?:async\s+)?def\s+test_r(\d+)(?:_|\()', re.M | re.I)
+
 
 def fail(message):
     print(f"NO SE CIERRA: {message}", file=sys.stderr)
     return 1
+
+
+def lista(numeros):
+    return ', '.join(f'R{n}' for n in sorted(numeros)) or 'ninguno'
+
+
+def tests_por_nombre(carpeta):
+    """Criterios que tienen al menos un test con su id en el nombre (sin correrlos)."""
+    encontrados = set()
+    for archivo in carpeta.rglob('test*.py'):
+        texto = archivo.read_text(encoding='utf-8', errors='ignore')
+        encontrados.update(int(n) for n in TEST_POR_NOMBRE.findall(texto))
+    return encontrados
 
 
 def main():
@@ -33,18 +61,26 @@ def main():
             specs.append(path)
     if len(specs) != 1:
         return fail(f'se esperaba un spec de {key}; encontrados: {len(specs)}')
-    spec_text = specs[0].read_text(encoding='utf-8')
-    numbers = re.findall(r'^\s*[-*]\s*\*\*R(\d+)\.?(?:\*\*)', spec_text, re.M | re.I)
+    numbers = CRITERIO.findall(specs[0].read_text(encoding='utf-8'))
     if not numbers or len(numbers) != len(set(numbers)):
         return fail('no hay criterios R<n> válidos o hay identificadores repetidos')
     expected = {int(n) for n in numbers}
-    if not (root / 'tests').is_dir():
-        return fail('falta la carpeta tests; criterios sin test: ' + ', '.join(f'R{n}' for n in sorted(expected)))
+    carpeta = root / CARPETA_TESTS
+    if not carpeta.is_dir():
+        return fail(f'falta la carpeta {CARPETA_TESTS}; criterios sin test: {lista(expected)}')
+    con_nombre = tests_por_nombre(carpeta) & expected
+    detalle = f'con test por nombre: {lista(con_nombre)}; sin test: {lista(expected - con_nombre)}'
     with tempfile.TemporaryDirectory(prefix='cierre-fase-') as tmp:
         report = Path(tmp) / 'pytest.xml'
-        result = subprocess.run([sys.executable, '-m', 'pytest', 'tests', '-q', f'--junitxml={report}'], cwd=root, check=False)
+        destino = REPORTE_EN_CONTENEDOR or str(report)
+        comando = [parte.replace('{tmp}', tmp) for parte in COMANDO_TESTS] + [f'--junitxml={destino}']
+        try:
+            result = subprocess.run(comando, cwd=root, check=False)
+        except OSError as exc:
+            return fail(f'no se pudo correr los tests ({exc}). Sin correr: {detalle}')
         if result.returncode != 0 or not report.is_file():
-            return fail(f'pytest falló o no produjo reporte (código {result.returncode})')
+            return fail(f'los tests fallaron o no produjeron reporte (código {result.returncode}). '
+                        f'Sin correr: {detalle}')
         try:
             document = ET.parse(report)
         except (ET.ParseError, OSError) as exc:
@@ -56,7 +92,7 @@ def main():
                 passed.add(int(match.group(1)))
         missing = expected - passed
         if missing:
-            return fail('sin test aprobado: ' + ', '.join(f'R{n}' for n in sorted(missing)))
+            return fail(f'sin test aprobado: {lista(missing)}')
     backlog = root / 'specs' / 'backlog.md'
     if not backlog.is_file():
         return fail('falta specs/backlog.md')

@@ -27,6 +27,7 @@ class CierreTest(unittest.TestCase):
         result = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.root, capture_output=True)
         self.assertEqual(result.returncode == 0, expected, result.stderr.decode(errors='replace'))
         self.assertEqual('[x]' in self.backlog.read_text(encoding='utf-8'), expected)
+        return result.stderr.decode(errors='replace')
 
     def test_sin_tests(self):
         self.verificar(None, False)
@@ -46,6 +47,29 @@ class CierreTest(unittest.TestCase):
     def test_criterio_duplicado(self):
         self.spec.write_text('# MDA-2\n- **R1.** Uno\n- **R1.** Otro\n', encoding='utf-8')
         self.verificar('def test_r1_ok(): assert True\n', False)
+
+    def test_formatos_de_criterio(self):
+        aprobados = 'def test_r1_ok(): assert True\ndef test_r2_ok(): assert True\n'
+        formatos = [
+            '- R1. Uno\n- R2. Dos\n',
+            '- **R1. Creación:** uno\n- **R2. Consulta:** dos\n',
+            '- **R1 — H4:** uno\n- **R2 — H5:** dos\n',
+            'R1. Uno\nR2. Dos\n\nR1 corresponde a crear y R2 a consultar.\n',
+        ]
+        for formato in formatos:
+            with self.subTest(formato=formato):
+                self.spec.write_text('# MDA-2\n' + formato, encoding='utf-8')
+                self.backlog.write_text('- [ ] [MDA-2](x) Ensayo\n', encoding='utf-8')
+                self.verificar(aprobados, True)
+
+    def test_sin_tests_lista_criterios(self):
+        salida = self.verificar(None, False)
+        self.assertIn('R1, R2', salida)
+
+    def test_tests_que_no_corren_listan_criterios(self):
+        salida = self.verificar('import modulo_que_no_existe\ndef test_r1_ok(): assert True\n', False)
+        self.assertIn('con test por nombre: R1', salida)
+        self.assertIn('sin test: R2', salida)
 
 
 if __name__ == '__main__':
