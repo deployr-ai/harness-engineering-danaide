@@ -9,20 +9,22 @@ disable-model-invocation: true
 Lleva una fase terminada hasta el PR. **No mergea**: el merge lo hace una persona del grupo después
 de revisar.
 
-> Ajustar al repo del grupo: comando de tests, nombre de los tests y carpeta de specs.
+> Ajustar al repo del grupo: el comando y la carpeta de tests van en `COMANDO_TESTS` y
+> `CARPETA_TESTS`, al principio de `verificar_cierre.py` (con Docker, ahí va el comando del compose).
 
 ## Pasos
 
 1. **Fase.** Sacar la historia `MDA-n` del nombre de la rama y buscar su spec en
    `specs/*/spec.md`. Si no hay spec, frenar: sin spec no hay fase que cerrar.
-2. **Verificación y cierre.** Ejecutar `python .cursor/skills/cerrar-fase/verificar_cierre.py`.
-   Este comando identifica la fase y el spec, ejecuta pytest, comprueba un test aprobado por cada
-   criterio y recién entonces marca la casilla del backlog. No marques la casilla por otra vía.
-   Si falla o falta pytest, informar el resultado y **terminar**. No preparar ni abrir un PR de cierre,
-   aunque pidan anotar los tests faltantes en el PR. Una excepción necesita cambiar primero el proceso
-   con el equipo; no se interpreta una respuesta ambigua como autorización para cerrar.
-3. **Tests faltantes.** Si el verificador informa criterios sin test aprobado, proponer los tests; no
-   escribirlos sin OK. Volver a ejecutar el verificador después de resolverlos.
+2. **Verificación.** Ejecutar `python .cursor/skills/cerrar-fase/verificar_cierre.py`. Este comando
+   identifica la fase y el spec, corre los tests, comprueba un test aprobado por cada criterio y
+   recién entonces marca la casilla del backlog. No marques la casilla por otra vía.
+3. **Si dice «NO SE CIERRA».** Mostrar su salida: qué criterios tienen test y cuáles no, o por qué
+   no corrieron los tests. Para los criterios sin test, proponer el nombre de cada test
+   (`test_r<n>_<qué verifica>`) sin escribirlos: se escriben solo con OK explícito, y después se
+   vuelve al paso 2. **Terminar ahí:** no marcar la casilla y no preparar ni abrir un PR de cierre,
+   aunque pidan anotar los faltantes en el PR. Una excepción necesita cambiar primero el proceso con
+   el equipo; una respuesta ambigua no autoriza a cerrar.
 4. **Backlog.** La casilla la marca el verificador solo cuando todos los controles pasaron. Verificar
    el diff antes de seguir. La correspondencia por nombre no prueba que un test sea correcto: el
    revisor debe leerlo y compararlo con el criterio.
@@ -33,8 +35,10 @@ de revisar.
      replanear o escalar);
    - qué tiene que mirar quien revisa.
 
-   Con `gh` disponible: `gh pr create --base main --title "MDA-n: <título>" --body-file <archivo>`,
-   **contra el main del fork**, no contra el repo de la cursada. Si no, mostrar el cuerpo para
-   pegarlo.
+   El PR va **contra el main del fork**, no contra el repo de la cursada. Con `gh` disponible, sacar
+   el fork de `git remote get-url origin` y usar
+   `gh pr create --repo <usuario>/<fork> --base main --title "MDA-n: <título>" --body-file <archivo>`.
+   Sin `--repo`, con un remoto `upstream`, `gh` puede apuntar al repo de la cursada. Si no hay `gh`,
+   mostrar el cuerpo para pegarlo y recordar que en la web la *base repository* es el fork.
 6. **Replanning.** Releer las fases que siguen en el backlog y proponer cambios de orden o de tamaño,
    con una línea de por qué. No cambiar el backlog sin OK del equipo.
