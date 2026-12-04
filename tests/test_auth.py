@@ -22,13 +22,18 @@ SYNTHETIC_PASSWORDS = {
 
 
 @pytest.fixture
-def auth_context(isolated_engine: Engine):
+def seeded_auth_engine(isolated_engine: Engine) -> Engine:
     seed_environment = os.environ.copy()
     seed_environment.update(SYNTHETIC_PASSWORDS)
     _run_seed(seed_environment)
+    return isolated_engine
 
+
+@pytest.fixture
+def auth_context(seeded_auth_engine: Engine, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("MDA_SESSION_TTL_SECONDS", raising=False)
     with TestClient(app) as client:
-        yield client, isolated_engine
+        yield client, seeded_auth_engine
 
 
 def test_r1_login_authenticates_seeded_roles_and_binds_client(
@@ -161,6 +166,39 @@ def test_login_validation_does_not_echo_submitted_values() -> None:
     assert response.status_code == 422
     assert "password" in response.text
     assert submitted_username not in response.text, "Validation echoed submitted input"
+
+
+@pytest.mark.parametrize("ttl", ["0", "not-a-number", "86400000000000"])
+def test_startup_rejects_invalid_session_ttl(ttl: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MDA_SESSION_TTL_SECONDS", ttl)
+
+    with pytest.raises(RuntimeError, match="MDA_SESSION_TTL_SECONDS"):
+        with TestClient(app):
+            pass
+
+
+def test_login_uses_session_ttl_configured_at_startup(
+    seeded_auth_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MDA_SESSION_TTL_SECONDS", "90")
+
+    with TestClient(app) as client:
+        monkeypatch.setenv("MDA_SESSION_TTL_SECONDS", "600")
+        response = client.post(
+            "/auth/login",
+            json={
+                "username": "cliente-10001",
+                "password": SYNTHETIC_PASSWORDS["MDA_SEED_PASSWORD_CLIENT_10001"],
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["expires_in"] == 90
+    with seeded_auth_engine.connect() as connection:
+        created_at, expires_at = connection.execute(
+            select(Session.created_at, Session.expires_at)
+        ).one()
+    assert abs((expires_at - created_at).total_seconds() - 90) <= 5
 
 
 def _run_seed(environment: dict[str, str]) -> None:

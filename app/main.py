@@ -1,5 +1,7 @@
 """Minimal FastAPI application and database readiness check for MDA-1."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 import os
 
 import psycopg
@@ -8,9 +10,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.auth import InvalidCredentials, authenticate_and_create_session
+from app.auth import InvalidCredentials, authenticate_and_create_session, session_ttl_seconds
 
-app = FastAPI(title="Mesa de Ayuda")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[dict[str, int]]:
+    yield {"session_ttl_seconds": session_ttl_seconds()}
+
+
+app = FastAPI(title="Mesa de Ayuda", lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -32,9 +40,13 @@ class LoginRequest(BaseModel):
 
 
 @app.post("/auth/login")
-def login(request: LoginRequest) -> dict[str, str | int]:
+def login(credentials: LoginRequest, request: Request) -> dict[str, str | int]:
     try:
-        session = authenticate_and_create_session(request.username, request.password)
+        session = authenticate_and_create_session(
+            credentials.username,
+            credentials.password,
+            expires_in=request.state.session_ttl_seconds,
+        )
     except InvalidCredentials:
         raise HTTPException(
             status_code=401,

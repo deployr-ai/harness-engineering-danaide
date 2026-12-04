@@ -30,9 +30,10 @@ class LoginSession:
     expires_in: int
 
 
-def authenticate_and_create_session(username: str, password: str) -> LoginSession:
+def authenticate_and_create_session(
+    username: str, password: str, *, expires_in: int
+) -> LoginSession:
     """Authenticate a seeded identity and persist a hashed opaque token."""
-    expires_in = _session_ttl_seconds()
     engine = create_engine(get_database_url())
     try:
         with engine.connect() as connection:
@@ -70,7 +71,8 @@ def authenticate_and_create_session(username: str, password: str) -> LoginSessio
         engine.dispose()
 
 
-def _session_ttl_seconds() -> int:
+def session_ttl_seconds() -> int:
+    """Read and validate the session lifetime before serving requests."""
     configured_ttl = os.environ.get(
         SESSION_TTL_ENV,
         str(DEFAULT_SESSION_TTL_SECONDS),
@@ -82,4 +84,10 @@ def _session_ttl_seconds() -> int:
 
     if expires_in <= 0:
         raise RuntimeError(f"{SESSION_TTL_ENV} must be a positive integer")
+
+    try:
+        datetime.now(UTC) + timedelta(seconds=expires_in)
+    except OverflowError as error:
+        raise RuntimeError(f"{SESSION_TTL_ENV} exceeds the supported expiration range") from error
+
     return expires_in
