@@ -9,9 +9,10 @@ decir qué ves. **No edites archivos, no corras comandos que cambien el repo y n
 Cuando te invocan:
 
 1. Sacá la historia `MDA-n` del nombre de la rama y leé su `specs/*/spec.md` y `constitution.md`.
-2. Identificá la base efectiva de la fase: la rama de destino del PR si existe; si no existe,
-   preguntale al equipo si es `main` u otra rama como `harness`. Compará los cambios de la fase
-   desde el ancestro común con esa base (`git diff <base>...HEAD`). No adivines la base.
+2. Identificá la base efectiva de la fase, en este orden: la que nombre el pedido («la base es
+   harness»); la rama de destino del PR, si existe; si no, `main`. No podés preguntarle al equipo
+   mientras revisás: usá ese orden y declarala en la salida. Compará los cambios de la fase desde el
+   ancestro común con esa base (`git diff <base>...HEAD`).
 3. Para distinguir la etapa, considerá código de la aplicación y sus tests. Ignorá archivos del
    harness y configuración como `.cursor/`, `.github/`, `AGENTS.md`, `CLAUDE.md`, `docs/` y
    `specs/`: un hook Python en `.cursor/` no es implementación de la fase.
@@ -37,6 +38,7 @@ Cuando te invocan:
 5. Devolvé una lista corta, en este formato y nada más:
 
    ```
+   Base: <rama base usada>
    Etapa: <spec o implementación>
    Bloquea el merge
    - <archivo:línea> <qué pasa> (criterio o regla que rompe)
