@@ -139,6 +139,17 @@ def test_r2_unknown_username_and_wrong_password_return_identical_errors(
         assert connection.scalar(select(func.count()).select_from(Session)) == 0
 
 
+def test_login_validation_does_not_echo_submitted_values() -> None:
+    submitted_username = "synthetic-validation-marker"
+
+    with TestClient(app) as client:
+        response = client.post("/auth/login", json={"username": submitted_username})
+
+    assert response.status_code == 422
+    assert "password" in response.text
+    assert submitted_username not in response.text, "Validation echoed submitted input"
+
+
 def _clear_test_data(engine: Engine) -> None:
     with engine.begin() as connection:
         connection.exec_driver_sql(
