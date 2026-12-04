@@ -2,15 +2,16 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-import os
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import ArgumentError
 
 from app.auth import InvalidCredentials, authenticate_and_create_session, session_ttl_seconds
+from app.database import get_database_url
 
 
 @asynccontextmanager
@@ -69,17 +70,12 @@ def liveness() -> dict[str, str]:
 @app.get("/health/ready")
 def readiness() -> dict[str, str]:
     """Report readiness only when the configured PostgreSQL database responds."""
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
-        raise HTTPException(
-            status_code=503,
-            detail={"code": "database_unavailable"},
-        )
-
     try:
-        with psycopg.connect(database_url, connect_timeout=2) as connection:
+        database_url = get_database_url().set(drivername="postgresql")
+        dsn = database_url.render_as_string(hide_password=False)
+        with psycopg.connect(dsn, connect_timeout=2) as connection:
             connection.execute("SELECT 1")
-    except psycopg.Error:
+    except (ArgumentError, RuntimeError, ValueError, psycopg.Error):
         raise HTTPException(
             status_code=503,
             detail={"code": "database_unavailable"},
