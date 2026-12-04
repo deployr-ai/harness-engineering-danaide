@@ -17,7 +17,7 @@ def migrated_engine() -> Iterator[Engine]:
     existing_tables = inspect(engine).get_table_names(schema="public")
     assert not existing_tables, (
         "The PostgreSQL test database must be empty before the migration test; "
-        "run `docker compose --profile test down` and retry."
+        "run `docker compose --project-name mesa-ayuda-test --profile test down` and retry."
     )
 
     command.upgrade(Config("alembic.ini"), "head")

@@ -63,14 +63,17 @@ contraseña del Compose son datos sintéticos de desarrollo; no los uses fuera d
 este entorno.
 
 ```sh
-docker compose --project-name mesa-ayuda-dev up --build
+docker compose up --build
 ```
+
+Si ya levantaste el entorno con `--project-name mesa-ayuda-dev`, seguí usando
+ese parámetro en los comandos de desarrollo para acceder a su volumen existente.
 
 El arranque espera a PostgreSQL, aplica las migraciones pendientes y luego inicia
 la API. Para aplicar las migraciones manualmente:
 
 ```sh
-docker compose --project-name mesa-ayuda-dev run --rm migrate
+docker compose run --rm migrate
 ```
 
 La carga de datos sintéticos es explícita y no se ejecuta automáticamente. Definí
@@ -79,7 +82,7 @@ en el entorno local valores sintéticos para `MDA_SEED_PASSWORD_CLIENT_10001`,
 `MDA_SEED_PASSWORD_OPERATIONS`, y pasalos al servicio al ejecutar:
 
 ```sh
-docker compose --project-name mesa-ayuda-dev run --rm \
+docker compose run --rm \
   -e MDA_SEED_PASSWORD_CLIENT_10001 \
   -e MDA_SEED_PASSWORD_CLIENT_10002 \
   -e MDA_SEED_PASSWORD_SUPPORT \
@@ -112,11 +115,5 @@ docker compose --project-name mesa-ayuda-test --profile test run --rm test
 docker compose --project-name mesa-ayuda-test --profile test down
 ```
 
-El proyecto `mesa-ayuda-test` es independiente de `mesa-ayuda-dev`. Su base es
-temporal y separada de la base de desarrollo; los comandos `down` anteriores
-solo detienen los servicios del proyecto de pruebas. Para detener únicamente
-ese entorno:
-
-```sh
-docker compose --project-name mesa-ayuda-test --profile test down
-```
+El proyecto `mesa-ayuda-test` usa una base temporal propia. Los comandos `down`
+de este bloque detienen los servicios de ese proyecto.
