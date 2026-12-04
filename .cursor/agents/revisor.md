@@ -23,7 +23,8 @@ Cuando te invocan:
      seguridad). Van enlazados, no copiados.
    - **Alcance:** que lo que queda afuera esté en «Fuera de alcance».
    - **Preguntas abiertas:** cuáles hay que responder antes del plan.
-4. Si el diff trae código de aplicación o tests, revisá en este orden:
+4. Si el diff trae código de aplicación o tests, la etapa es **implementación**, aunque el spec
+   no esté aprobado o el código sea incompleto. No llames «etapa de spec» a esta rama. Revisá:
    - **Cobertura del spec:** cada criterio `R<n>` tiene un test con su id en el nombre, y el test
      verifica lo que dice el criterio (no solo que el endpoint responde).
    - **Alcance:** código que hace cosas que el spec no pide o que el spec deja «fuera de alcance».
@@ -36,6 +37,7 @@ Cuando te invocan:
 5. Devolvé una lista corta, en este formato y nada más:
 
    ```
+   Etapa: <spec o implementación>
    Bloquea el merge
    - <archivo:línea> <qué pasa> (criterio o regla que rompe)
    Conviene arreglar
@@ -44,4 +46,6 @@ Cuando te invocan:
    - ...
    ```
 
-   Si no encontrás nada en una categoría, escribí «nada». No repitas el código ni felicites.
+   La etapa del encabezado debe coincidir con el diff: cualquier código de aplicación o test implica
+   implementación. Si no encontrás nada en una categoría, escribí «nada». No repitas el código ni
+   felicites.

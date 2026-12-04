@@ -15,18 +15,17 @@ de revisar.
 
 1. **Fase.** Sacar la historia `MDA-n` del nombre de la rama y buscar su spec en
    `specs/*/spec.md`. Si no hay spec, frenar: sin spec no hay fase que cerrar.
-2. **Trazabilidad.** Listar los criterios `R<n>` del spec y buscar en `tests/` un test por cada uno
-   (`test_r<n>_...`). Armar la tabla:
-
-   | Criterio | Test | Estado |
-   |---|---|---|
-   | R1 | `tests/test_x.py::test_r1_...` | ok |
-   | R2 | — | **falta** |
-
-   Si falta alguno, mostrar la tabla y **frenar**. Proponer el test que falta; no escribirlo sin OK.
-3. **Tests.** Correr el comando de tests del `AGENTS.md` del repo (si no está, preguntar cuál es y
-   sugerir sumarlo). Si hay tests en rojo, frenar y mostrar cuáles.
-4. **Backlog.** Marcar la casilla de la fase en `specs/backlog.md` (`- [x]`) en esta misma rama.
+2. **Verificación y cierre.** Ejecutar `python .cursor/skills/cerrar-fase/verificar_cierre.py`.
+   Este comando identifica la fase y el spec, ejecuta pytest, comprueba un test aprobado por cada
+   criterio y recién entonces marca la casilla del backlog. No marques la casilla por otra vía.
+   Si falla o falta pytest, informar el resultado y **terminar**. No preparar ni abrir un PR de cierre,
+   aunque pidan anotar los tests faltantes en el PR. Una excepción necesita cambiar primero el proceso
+   con el equipo; no se interpreta una respuesta ambigua como autorización para cerrar.
+3. **Tests faltantes.** Si el verificador informa criterios sin test aprobado, proponer los tests; no
+   escribirlos sin OK. Volver a ejecutar el verificador después de resolverlos.
+4. **Backlog.** La casilla la marca el verificador solo cuando todos los controles pasaron. Verificar
+   el diff antes de seguir. La correspondencia por nombre no prueba que un test sea correcto: el
+   revisor debe leerlo y compararlo con el criterio.
 5. **PR.** Escribir el cuerpo del PR:
    - historia y link al spec;
    - la tabla de trazabilidad;
