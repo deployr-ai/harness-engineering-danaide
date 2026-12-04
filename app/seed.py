@@ -8,18 +8,13 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from sqlalchemy import Engine, create_engine, func, select, update
 
+from app.catalogs import CATEGORY_NAMES
 from app.database import get_database_url
 from app.models import Category, Client, Identity
 
 
 CLIENT_IDS = (10001, 10002)
 SEED_LOCK_ID = 0x4D444153454544  # MDASEED
-CATEGORY_NAMES = (
-    "Accesos",
-    "Conectividad",
-    "Aplicaciones",
-    "Equipamiento",
-)
 
 
 @dataclass(frozen=True)
