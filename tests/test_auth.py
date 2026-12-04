@@ -152,6 +152,17 @@ def test_login_validation_error_does_not_echo_password() -> None:
     assert password_marker not in response.text
 
 
+def test_login_validation_does_not_echo_submitted_values() -> None:
+    submitted_username = "synthetic-validation-marker"
+
+    with TestClient(app) as client:
+        response = client.post("/auth/login", json={"username": submitted_username})
+
+    assert response.status_code == 422
+    assert "password" in response.text
+    assert submitted_username not in response.text, "Validation echoed submitted input"
+
+
 def _run_seed(environment: dict[str, str]) -> None:
     result = subprocess.run(
         [sys.executable, "-m", "app.seed"],

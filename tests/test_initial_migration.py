@@ -1,9 +1,14 @@
 from datetime import UTC, datetime
+import os
+import subprocess
+import sys
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from psycopg.errors import CheckViolation
 from sqlalchemy import inspect
+from sqlalchemy.engine import Engine, URL
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Category, Client, Identity, Session, Ticket
@@ -201,3 +206,54 @@ def test_support_identity_requires_support_level(isolated_engine) -> None:
                     support_level=None,
                 )
             )
+
+
+def test_support_identity_requires_a_level(fresh_migrated_engine: Engine) -> None:
+    support_identity = Identity.__table__.insert().values(
+        role="support", password_hash="synthetic-test-hash"
+    )
+
+    with fresh_migrated_engine.begin() as connection:
+        level = connection.scalar(
+            support_identity.values(username="support-with-level", support_level=1).returning(
+                Identity.support_level
+            )
+        )
+        assert level == 1
+
+    with pytest.raises(IntegrityError) as error:
+        with fresh_migrated_engine.begin() as connection:
+            connection.execute(
+                support_identity.values(username="support-without-level", support_level=None)
+            )
+
+    assert isinstance(error.value.orig, CheckViolation)
+    assert error.value.orig.diag.constraint_name == "ck_identities_role_association"
+
+
+def test_migration_can_run_after_seed(
+    fresh_database_url: URL,
+    pytestconfig: pytest.Config,
+) -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "--tb=line",
+            "tests/test_seed.py::test_r1_seed_populates_two_isolated_clients_agent_and_operations",
+            "tests/test_initial_migration.py::test_r10_r11_ticket_defaults_are_generated_by_postgres",
+        ],
+        cwd=pytestconfig.rootpath,
+        env={
+            **os.environ,
+            "DATABASE_URL": fresh_database_url.render_as_string(hide_password=False),
+        },
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
