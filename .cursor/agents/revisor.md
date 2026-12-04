@@ -27,7 +27,7 @@ Cuando te invocan:
    - <archivo:línea> <qué pasa> (criterio o regla que rompe)
    Conviene arreglar
    - ...
-   Para charlar en el equipo
+   Lo que tiene que decidir el equipo
    - ...
    ```
 
