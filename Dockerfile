@@ -26,4 +26,5 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check \
     -r requirements-dev.txt
 
 COPY tests ./tests
+COPY compose.yaml ./compose.yaml
 CMD ["pytest", "-q", "tests"]
