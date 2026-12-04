@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.auth import AuthenticatedIdentity, find_active_session_identity
 
@@ -79,7 +79,11 @@ TicketIdentity = Annotated[AuthenticatedIdentity, Depends(require_ticket_access)
 
 
 class TicketCreationRequest(BaseModel):
-    client_id: int
+    model_config = ConfigDict(strict=True)
+
+    client_id: int = Field(
+        gt=0, description="Positive JSON integer without decimal or exponent notation."
+    )
     category: str = Field(min_length=1)
     priority: str = Field(min_length=1)
     description: str = Field(min_length=1, max_length=5000)
