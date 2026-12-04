@@ -58,7 +58,7 @@ class Identity(Base):
         CheckConstraint(
             "(role = 'client' AND client_id IS NOT NULL AND support_level IS NULL) "
             "OR (role = 'support' AND client_id IS NULL "
-            "AND support_level BETWEEN 1 AND 3) "
+            "AND support_level IS NOT NULL AND support_level BETWEEN 1 AND 3) "
             "OR (role = 'operations' AND client_id IS NULL "
             "AND support_level IS NULL)",
             name="ck_identities_role_association",
