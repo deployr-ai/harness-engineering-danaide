@@ -3,12 +3,27 @@
 import os
 
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.auth import InvalidCredentials, authenticate_and_create_session
 
 app = FastAPI(title="Mesa de Ayuda")
+
+
+@app.exception_handler(RequestValidationError)
+def request_validation_error(
+    _request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    """Return validation details without echoing submitted values."""
+    safe_errors = [
+        {key: error[key] for key in ("type", "loc", "msg") if key in error}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": safe_errors})
 
 
 class LoginRequest(BaseModel):

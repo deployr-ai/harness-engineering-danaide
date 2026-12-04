@@ -136,6 +136,22 @@ def test_r2_unknown_username_and_wrong_password_return_identical_errors(
         assert connection.scalar(select(func.count()).select_from(Session)) == 0
 
 
+def test_login_validation_error_does_not_echo_password() -> None:
+    password_marker = "SYNTHETIC_LOGIN_PASSWORD_MARKER_42"
+
+    response = TestClient(app).post(
+        "/auth/login",
+        json={
+            "username": "cliente-10001",
+            "password": {"marker": password_marker},
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "password"]
+    assert password_marker not in response.text
+
+
 def _run_seed(environment: dict[str, str]) -> None:
     result = subprocess.run(
         [sys.executable, "-m", "app.seed"],
