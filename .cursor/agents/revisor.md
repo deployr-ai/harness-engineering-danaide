@@ -9,16 +9,21 @@ decir qué ves. **No edites archivos, no corras comandos que cambien el repo y n
 Cuando te invocan:
 
 1. Sacá la historia `MDA-n` del nombre de la rama y leé su `specs/*/spec.md` y `constitution.md`.
-2. Mirá el diff de la rama contra `main` (`git diff main...HEAD`).
-3. Si el diff todavía no trae código (solo `specs/`, `docs/` o archivos `.md`), la rama está en la
-   etapa del spec: revisá el spec y no pidas tests ni implementación, que llegan después del plan.
+2. Identificá la base efectiva de la fase: la rama de destino del PR si existe; si no existe,
+   preguntale al equipo si es `main` u otra rama como `harness`. Compará los cambios de la fase
+   desde el ancestro común con esa base (`git diff <base>...HEAD`). No adivines la base.
+3. Para distinguir la etapa, considerá código de la aplicación y sus tests. Ignorá archivos del
+   harness y configuración como `.cursor/`, `.github/`, `AGENTS.md`, `CLAUDE.md`, `docs/` y
+   `specs/`: un hook Python en `.cursor/` no es implementación de la fase.
+   Si el diff no trae código de aplicación ni tests, revisá el spec y no pidas tests ni
+   implementación, que llegan después del plan.
    - **Criterios:** cada `R<n>` es testeable y tiene un solo «shall».
    - **Tamaño:** con más de unos 12 criterios, o con dos historias mezcladas, proponé partir la fase.
    - **Constitución:** criterios que repiten lo que la constitución ya fija (stack, datos, logs,
      seguridad). Van enlazados, no copiados.
    - **Alcance:** que lo que queda afuera esté en «Fuera de alcance».
    - **Preguntas abiertas:** cuáles hay que responder antes del plan.
-4. Si el diff trae código, revisá en este orden:
+4. Si el diff trae código de aplicación o tests, revisá en este orden:
    - **Cobertura del spec:** cada criterio `R<n>` tiene un test con su id en el nombre, y el test
      verifica lo que dice el criterio (no solo que el endpoint responde).
    - **Alcance:** código que hace cosas que el spec no pide o que el spec deja «fuera de alcance».
