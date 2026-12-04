@@ -22,16 +22,13 @@ SYNTHETIC_PASSWORDS = {
 
 
 @pytest.fixture
-def auth_context(migrated_engine: Engine):
-    _clear_test_data(migrated_engine)
+def auth_context(isolated_engine: Engine):
     seed_environment = os.environ.copy()
     seed_environment.update(SYNTHETIC_PASSWORDS)
     _run_seed(seed_environment)
 
     with TestClient(app) as client:
-        yield client, migrated_engine
-
-    _clear_test_data(migrated_engine)
+        yield client, isolated_engine
 
 
 def test_r1_login_authenticates_seeded_roles_and_binds_client(
@@ -137,14 +134,6 @@ def test_r2_unknown_username_and_wrong_password_return_identical_errors(
     assert unknown_username.json() == wrong_password.json()
     with engine.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(Session)) == 0
-
-
-def _clear_test_data(engine: Engine) -> None:
-    with engine.begin() as connection:
-        connection.exec_driver_sql(
-            "TRUNCATE TABLE sessions, tickets, identities, categories, clients "
-            "RESTART IDENTITY CASCADE"
-        )
 
 
 def _run_seed(environment: dict[str, str]) -> None:

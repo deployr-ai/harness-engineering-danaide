@@ -24,13 +24,24 @@ def migrated_engine() -> Iterator[Engine]:
 
 
 @pytest.fixture
-def isolated_engine(migrated_engine: Engine) -> Iterator[Engine]:
+def isolated_engine(request: pytest.FixtureRequest) -> Iterator[Engine]:
     """Give each persistence test an empty database and remove its rows afterward."""
-    _clear_test_data(migrated_engine)
+    database_name = get_database_url().database
+    _require_test_database(database_name)
+
+    engine: Engine = request.getfixturevalue("migrated_engine")
+    _clear_test_data(engine)
     try:
-        yield migrated_engine
+        yield engine
     finally:
-        _clear_test_data(migrated_engine)
+        _clear_test_data(engine)
+
+
+def _require_test_database(database_name: str | None) -> None:
+    if not database_name or not database_name.endswith("_test"):
+        raise RuntimeError(
+            "isolated_engine may only clean a database whose name ends in '_test'"
+        )
 
 
 def _clear_test_data(engine: Engine) -> None:
