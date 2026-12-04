@@ -27,17 +27,11 @@ EXPECTED_CATEGORIES = {
 
 
 @pytest.fixture
-def seeded_database(migrated_engine: Engine) -> tuple[Engine, dict[str, str]]:
-    with migrated_engine.begin() as connection:
-        connection.exec_driver_sql(
-            "TRUNCATE TABLE sessions, tickets, identities, categories, clients "
-            "RESTART IDENTITY CASCADE"
-        )
-
+def seeded_database(isolated_engine: Engine) -> tuple[Engine, dict[str, str]]:
     seed_environment = os.environ.copy()
     seed_environment.update(SYNTHETIC_PASSWORDS)
     _run_seed(seed_environment)
-    return migrated_engine, seed_environment
+    return isolated_engine, seed_environment
 
 
 def test_r1_seed_populates_two_isolated_clients_agent_and_operations(

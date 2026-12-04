@@ -63,8 +63,8 @@ def test_initial_migration_creates_foreign_keys_and_unique_constraints(
     }
 
 
-def test_r10_r11_ticket_defaults_are_generated_by_postgres(migrated_engine) -> None:
-    with migrated_engine.begin() as connection:
+def test_r10_r11_ticket_defaults_are_generated_by_postgres(isolated_engine) -> None:
+    with isolated_engine.begin() as connection:
         connection.execute(Client.__table__.insert().values(id=10001))
         category_id = connection.execute(
             Category.__table__
@@ -99,9 +99,9 @@ def test_r10_r11_ticket_defaults_are_generated_by_postgres(migrated_engine) -> N
 
 
 def test_r9_missing_ticket_references_are_rejected_and_level_range_is_enforced(
-    migrated_engine,
+    isolated_engine,
 ) -> None:
-    with migrated_engine.begin() as connection:
+    with isolated_engine.begin() as connection:
         connection.execute(Client.__table__.insert().values(id=10002))
         category_id = connection.execute(
             Category.__table__
@@ -141,12 +141,12 @@ def test_r9_missing_ticket_references_are_rejected_and_level_range_is_enforced(
 
     for values in invalid_tickets:
         with pytest.raises(IntegrityError):
-            with migrated_engine.begin() as connection:
+            with isolated_engine.begin() as connection:
                 connection.execute(Ticket.__table__.insert().values(**values))
 
 
-def test_identity_category_and_session_keys_are_unique(migrated_engine) -> None:
-    with migrated_engine.begin() as connection:
+def test_identity_category_and_session_keys_are_unique(isolated_engine) -> None:
+    with isolated_engine.begin() as connection:
         connection.execute(
             Identity.__table__
             .insert()
@@ -157,7 +157,7 @@ def test_identity_category_and_session_keys_are_unique(migrated_engine) -> None:
         )
 
     with pytest.raises(IntegrityError):
-        with migrated_engine.begin() as connection:
+        with isolated_engine.begin() as connection:
             connection.execute(
                 Identity.__table__
                 .insert()
@@ -165,10 +165,10 @@ def test_identity_category_and_session_keys_are_unique(migrated_engine) -> None:
             )
 
     with pytest.raises(IntegrityError):
-        with migrated_engine.begin() as connection:
+        with isolated_engine.begin() as connection:
             connection.execute(Category.__table__.insert().values(name="Aplicaciones"))
 
-    with migrated_engine.begin() as connection:
+    with isolated_engine.begin() as connection:
         identity_id = connection.execute(
             Identity.__table__
             .select()
@@ -183,5 +183,5 @@ def test_identity_category_and_session_keys_are_unique(migrated_engine) -> None:
         connection.execute(Session.__table__.insert().values(**session_values))
 
     with pytest.raises(IntegrityError):
-        with migrated_engine.begin() as connection:
+        with isolated_engine.begin() as connection:
             connection.execute(Session.__table__.insert().values(**session_values))
