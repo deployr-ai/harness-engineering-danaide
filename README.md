@@ -63,14 +63,14 @@ contraseña del Compose son datos sintéticos de desarrollo; no los uses fuera d
 este entorno.
 
 ```sh
-docker compose up --build
+docker compose --project-name mesa-ayuda-dev up --build
 ```
 
 El arranque espera a PostgreSQL, aplica las migraciones pendientes y luego inicia
 la API. Para aplicar las migraciones manualmente:
 
 ```sh
-docker compose run --rm migrate
+docker compose --project-name mesa-ayuda-dev run --rm migrate
 ```
 
 La carga de datos sintéticos es explícita y no se ejecuta automáticamente. Definí
@@ -79,7 +79,7 @@ en el entorno local valores sintéticos para `MDA_SEED_PASSWORD_CLIENT_10001`,
 `MDA_SEED_PASSWORD_OPERATIONS`, y pasalos al servicio al ejecutar:
 
 ```sh
-docker compose run --rm \
+docker compose --project-name mesa-ayuda-dev run --rm \
   -e MDA_SEED_PASSWORD_CLIENT_10001 \
   -e MDA_SEED_PASSWORD_CLIENT_10002 \
   -e MDA_SEED_PASSWORD_SUPPORT \
@@ -104,15 +104,17 @@ Para construir la imagen de pruebas y ejecutar la suite contra una base
 PostgreSQL aislada:
 
 ```sh
-docker compose --profile test down
-docker compose build test
-docker compose run --rm test
-docker compose --profile test down
+docker compose --project-name mesa-ayuda-test --profile test down
+docker compose --project-name mesa-ayuda-test --profile test build test
+docker compose --project-name mesa-ayuda-test --profile test run --rm test
+docker compose --project-name mesa-ayuda-test --profile test down
 ```
 
-El servicio de pruebas utiliza una base temporal separada de la base de
-desarrollo. Para detener los servicios:
+El proyecto `mesa-ayuda-test` es independiente de `mesa-ayuda-dev`. Su base es
+temporal y separada de la base de desarrollo; los comandos `down` anteriores
+solo detienen los servicios del proyecto de pruebas. Para detener únicamente
+ese entorno:
 
 ```sh
-docker compose --profile test down
+docker compose --project-name mesa-ayuda-test --profile test down
 ```
