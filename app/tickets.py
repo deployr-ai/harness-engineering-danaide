@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from json import JSONDecodeError
+import logging
 import re
 from typing import Annotated
 
@@ -11,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import DBAPIError
 
 from app.auth import AuthenticatedIdentity, find_active_session_identity
 from app.catalogs import CATEGORY_NAMES, TICKET_PRIORITIES
@@ -18,14 +20,17 @@ from app.database import get_database_url
 from app.models import Category, Client, Ticket
 
 
+logger = logging.getLogger(__name__)
+
 _AUTHENTICATION_REQUIRED = "authentication_required"
 _FORBIDDEN = "forbidden"
+_TICKET_CREATION_FAILED = "ticket_creation_failed"
 _BEARER_CHALLENGE = "Bearer"
 _MAX_CLIENT_ID = 2**63 - 1
 _SERVER_TICKET_FIELDS = {"id", "created_at", "status", "assignee_id", "level"}
 
 
-def _access_error_content(code: str) -> dict[str, object]:
+def _coded_error_content(code: str) -> dict[str, object]:
     return {
         "application/json": {
             "schema": {
@@ -52,11 +57,11 @@ router = APIRouter(
             "headers": {
                 "WWW-Authenticate": {"schema": {"type": "string", "const": _BEARER_CHALLENGE}},
             },
-            "content": _access_error_content(_AUTHENTICATION_REQUIRED),
+            "content": _coded_error_content(_AUTHENTICATION_REQUIRED),
         },
         403: {
             "description": "The authenticated identity is forbidden from this operation.",
-            "content": _access_error_content(_FORBIDDEN),
+            "content": _coded_error_content(_FORBIDDEN),
         },
     },
 )
@@ -235,7 +240,10 @@ def _validate_ticket_references(
     status_code=201,
     responses={
         422: {"model": TicketCreationValidationError, "description": "Invalid ticket body."},
-        501: {"description": "Ticket creation for support is not implemented yet."},
+        500: {
+            "description": "The ticket creation transaction failed.",
+            "content": _coded_error_content(_TICKET_CREATION_FAILED),
+        },
     },
     openapi_extra={
         "requestBody": {
@@ -252,9 +260,6 @@ def create_ticket(
     try:
         with engine.begin() as connection:
             payload, category_id = _validate_ticket_creation(connection, body, identity)
-            if identity.role == "support":
-                raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
-
             row = connection.execute(
                 Ticket.__table__
                 .insert()
@@ -278,6 +283,10 @@ def create_ticket(
                 level=row.level,
             )
         return ticket
+    except DBAPIError:
+        # PostgreSQL errors can contain submitted values, even with hidden bind parameters.
+        logger.error("Ticket creation transaction failed")
+        raise HTTPException(status_code=500, detail={"code": _TICKET_CREATION_FAILED}) from None
     finally:
         engine.dispose()
 

@@ -331,7 +331,7 @@ def test_ticket_routes_allow_client_and_support_to_reach_handlers(
         json=valid_ticket_payload if method == "POST" else None,
     )
 
-    if method == "POST" and username == "cliente-10001":
+    if method == "POST":
         assert response.status_code == 201
         assert len(ticket_rows(engine)) == len(before) + 1
         return
