@@ -101,6 +101,14 @@ positivo en segundos y que permita calcular una fecha de vencimiento. Las
 credenciales inválidas responden con HTTP 401 y el mismo error genérico para un
 username inexistente o un password incorrecto.
 
+`GET /tickets/{id}` requiere `Authorization: Bearer <access_token>`. Devuelve
+HTTP 200 con los mismos campos que `POST /tickets`. Cada cliente puede consultar
+sus tickets y soporte puede consultar los de cualquier cliente. Un ticket ajeno
+para el cliente y un ticket inexistente devuelven el mismo cuerpo HTTP 404,
+`{"detail":{"code":"ticket_not_found"}}`. Con una sesión autorizada, un `id`
+que no sea un entero decimal positivo entre 1 y 9223372036854775807 devuelve
+HTTP 422 e identifica el parámetro de ruta `id`.
+
 La API queda disponible en `http://localhost:8000`. `/health/live` verifica que
 la aplicación responde y `/health/ready` verifica también la conexión a
 PostgreSQL.

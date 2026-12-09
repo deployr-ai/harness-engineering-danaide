@@ -1,4 +1,4 @@
-"""Ticket routes, creation, and their shared authorization policy."""
+"""Ticket creation, detail, and their shared authorization policy."""
 
 from datetime import UTC, datetime
 from json import JSONDecodeError
@@ -6,12 +6,12 @@ import logging
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import create_engine, select
-from sqlalchemy.engine import Connection
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import Select, create_engine, select
+from sqlalchemy.engine import Connection, Row
 from sqlalchemy.exc import DBAPIError
 
 from app.auth import AuthenticatedIdentity, find_active_session_identity
@@ -24,9 +24,10 @@ logger = logging.getLogger(__name__)
 
 _AUTHENTICATION_REQUIRED = "authentication_required"
 _FORBIDDEN = "forbidden"
+_TICKET_NOT_FOUND = "ticket_not_found"
 _TICKET_CREATION_FAILED = "ticket_creation_failed"
 _BEARER_CHALLENGE = "Bearer"
-_MAX_CLIENT_ID = 2**63 - 1
+_MAX_BIGINT = 2**63 - 1
 _SERVER_TICKET_FIELDS = {"id", "created_at", "status", "assignee_id", "level"}
 
 
@@ -137,6 +138,20 @@ class TicketResponse(BaseModel):
     assignee_id: int | None
     level: int
 
+    @classmethod
+    def from_row(cls, row: Row, *, category: str) -> "TicketResponse":
+        return cls(
+            id=row.id,
+            client_id=row.client_id,
+            category=category,
+            priority=row.priority,
+            description=row.description,
+            created_at=row.created_at.astimezone(UTC),
+            status=row.status,
+            assignee_id=row.assignee_id,
+            level=row.level,
+        )
+
 
 async def read_ticket_creation(request: Request, _identity: TicketIdentity) -> object:
     """Parse JSON only after the ticket access check has succeeded."""
@@ -209,7 +224,7 @@ def _validate_ticket_references(
     # Only support can check arbitrary client IDs.
     support_client_id = client_id if identity.role == "support" else None
     client_exists = False
-    if support_client_id is not None and support_client_id <= _MAX_CLIENT_ID:
+    if support_client_id is not None and support_client_id <= _MAX_BIGINT:
         client_exists = connection.scalar(
             select(Client.id).where(Client.id == support_client_id)
         ) is not None
@@ -271,17 +286,7 @@ def create_ticket(
                 )
                 .returning(Ticket.__table__)
             ).one()
-            ticket = TicketResponse(
-                id=row.id,
-                client_id=row.client_id,
-                category=payload.category,
-                priority=row.priority,
-                description=row.description,
-                created_at=row.created_at.astimezone(UTC),
-                status=row.status,
-                assignee_id=row.assignee_id,
-                level=row.level,
-            )
+            ticket = TicketResponse.from_row(row, category=payload.category)
         return ticket
     except DBAPIError:
         # PostgreSQL errors can contain submitted values, even with hidden bind parameters.
@@ -296,6 +301,48 @@ def list_tickets(_identity: TicketIdentity) -> None:
     raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
 
 
-@router.get("/{id}", status_code=501)
-def get_ticket(id: str, _identity: TicketIdentity) -> None:
-    raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
+def _decimal_ticket_id(value: str) -> str:
+    if not re.fullmatch(r"[0-9]+", value):
+        raise ValueError("Ticket ID must use decimal digits")
+    return value.lstrip("0") or "0"
+
+
+def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> Select:
+    if identity.role == "client":
+        return statement.where(Ticket.client_id == identity.client_id)
+    return statement
+
+
+@router.get(
+    "/{id}",
+    responses={
+        404: {
+            "description": "No ticket with that ID is visible to the authenticated identity.",
+            "content": _coded_error_content(_TICKET_NOT_FOUND),
+        },
+        422: {"model": TicketCreationValidationError, "description": "Invalid ticket ID."},
+    },
+)
+def get_ticket(
+    identity: TicketIdentity,
+    id: Annotated[
+        int,
+        Path(gt=0, le=_MAX_BIGINT, description="Positive ticket ID written with decimal digits."),
+        BeforeValidator(_decimal_ticket_id),
+    ],
+) -> TicketResponse:
+    statement = (
+        select(Ticket.__table__, Category.name.label("category"))
+        .join(Category, Category.id == Ticket.category_id)
+        .where(Ticket.id == id)
+    )
+    engine = create_engine(get_database_url(), hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            row = connection.execute(_scope_ticket_query(statement, identity)).one_or_none()
+    finally:
+        engine.dispose()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": _TICKET_NOT_FOUND})
+    return TicketResponse.from_row(row, category=row.category)
