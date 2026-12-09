@@ -1,5 +1,6 @@
-"""Ticket routes and their shared authorization policy."""
+"""Ticket routes, creation, and their shared authorization policy."""
 
+from datetime import UTC, datetime
 from json import JSONDecodeError
 import re
 from typing import Annotated
@@ -9,18 +10,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import create_engine, select
-from starlette.concurrency import run_in_threadpool
+from sqlalchemy.engine import Connection
 
 from app.auth import AuthenticatedIdentity, find_active_session_identity
 from app.catalogs import CATEGORY_NAMES, TICKET_PRIORITIES
 from app.database import get_database_url
-from app.models import Category, Client
+from app.models import Category, Client, Ticket
 
 
 _AUTHENTICATION_REQUIRED = "authentication_required"
 _FORBIDDEN = "forbidden"
 _BEARER_CHALLENGE = "Bearer"
 _MAX_CLIENT_ID = 2**63 - 1
+_SERVER_TICKET_FIELDS = {"id", "created_at", "status", "assignee_id", "level"}
 
 
 def _access_error_content(code: str) -> dict[str, object]:
@@ -53,7 +55,7 @@ router = APIRouter(
             "content": _access_error_content(_AUTHENTICATION_REQUIRED),
         },
         403: {
-            "description": "The authenticated role cannot access tickets.",
+            "description": "The authenticated identity is forbidden from this operation.",
             "content": _access_error_content(_FORBIDDEN),
         },
     },
@@ -85,20 +87,27 @@ TicketIdentity = Annotated[AuthenticatedIdentity, Depends(require_ticket_access)
 
 
 class TicketCreationRequest(BaseModel):
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(strict=True, extra="forbid")
 
     client_id: int = Field(
         gt=0, description="Positive JSON integer without decimal or exponent notation."
     )
     category: str = Field(min_length=1, json_schema_extra={"enum": list(CATEGORY_NAMES)})
     priority: str = Field(min_length=1, json_schema_extra={"enum": list(TICKET_PRIORITIES)})
-    description: str = Field(min_length=1, max_length=5000)
+    description: str = Field(min_length=1, max_length=5000, description="UTF-8 text without NUL characters.")
 
     @field_validator("category", "priority", "description")
     @classmethod
     def require_nonblank_text(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Field must not be blank")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def reject_nul_character(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("Description must not contain NUL characters")
         return value
 
 
@@ -112,27 +121,52 @@ class TicketCreationValidationError(BaseModel):
     detail: list[TicketFieldError]
 
 
-async def read_ticket_creation(request: Request, identity: TicketIdentity) -> TicketCreationRequest:
-    """Read and validate the body after the ticket access check has succeeded."""
+class TicketResponse(BaseModel):
+    id: int
+    client_id: int
+    category: str
+    priority: str
+    description: str
+    created_at: datetime
+    status: str
+    assignee_id: int | None
+    level: int
+
+
+async def read_ticket_creation(request: Request, _identity: TicketIdentity) -> object:
+    """Parse JSON only after the ticket access check has succeeded."""
     try:
-        payload = await request.json()
+        return await request.json()
     except (JSONDecodeError, UnicodeDecodeError):
         raise RequestValidationError(
             [{"type": "json_invalid", "loc": ("body",), "msg": "Body must be valid JSON"}]
         ) from None
 
-    return await run_in_threadpool(_validate_ticket_creation, payload, identity)
-
 
 def _validate_ticket_creation(
-    body: object, identity: AuthenticatedIdentity
-) -> TicketCreationRequest:
+    connection: Connection, body: object, identity: AuthenticatedIdentity
+) -> tuple[TicketCreationRequest, int]:
+    has_unknown_fields = False
+    if isinstance(body, dict):
+        known_fields = TicketCreationRequest.model_fields.keys() | _SERVER_TICKET_FIELDS
+        known_body = {field: value for field, value in body.items() if field in known_fields}
+        # Unknown keys may contain private text or characters that cannot be serialized.
+        has_unknown_fields = len(known_body) != len(body)
+        body = known_body
+
+    basic_errors = []
     try:
         payload = TicketCreationRequest.model_validate(body)
     except ValidationError as error:
+        payload = None
         basic_errors = error.errors(include_input=False, include_context=False, include_url=False)
-    else:
-        reference_errors = _ticket_reference_errors(
+
+    if payload is not None and not has_unknown_fields:
+        if identity.role == "client" and payload.client_id != identity.client_id:
+            raise HTTPException(status_code=403, detail={"code": _FORBIDDEN})
+
+        category_id, reference_errors = _validate_ticket_references(
+            connection,
             identity,
             client_id=payload.client_id,
             category=payload.category,
@@ -140,9 +174,12 @@ def _validate_ticket_creation(
         )
         if reference_errors:
             raise RequestValidationError(reference_errors)
-        return payload
+        assert category_id is not None
+        return payload, category_id
 
     errors = [{**item, "loc": ("body", *item["loc"])} for item in basic_errors]
+    if has_unknown_fields:
+        errors.append({"type": "extra_forbidden", "loc": ("body",), "msg": "Unknown fields are not permitted"})
     if isinstance(body, dict) and all(item["loc"] for item in basic_errors):
         invalid_fields = {item["loc"][0] for item in basic_errors}
         # The strict schema leaves fields that passed validation unchanged.
@@ -151,47 +188,43 @@ def _validate_ticket_creation(
             for field in ("client_id", "category", "priority")
             if field in body and field not in invalid_fields
         }
-        errors.extend(_ticket_reference_errors(identity, **valid_references))
+        _, reference_errors = _validate_ticket_references(connection, identity, **valid_references)
+        errors.extend(reference_errors)
     raise RequestValidationError(errors)
 
 
-def _ticket_reference_errors(
+def _validate_ticket_references(
+    connection: Connection,
     identity: AuthenticatedIdentity,
     *,
     client_id: int | None = None,
     category: str | None = None,
     priority: str | None = None,
-) -> list[dict[str, object]]:
-    category_in_catalog = category in CATEGORY_NAMES
-    # Only support can check arbitrary client IDs. The client flow checks ownership first.
+) -> tuple[int | None, list[dict[str, object]]]:
+    # Only support can check arbitrary client IDs.
     support_client_id = client_id if identity.role == "support" else None
-    check_client = support_client_id is not None and support_client_id <= _MAX_CLIENT_ID
-    category_exists = False
     client_exists = False
+    if support_client_id is not None and support_client_id <= _MAX_CLIENT_ID:
+        client_exists = connection.scalar(
+            select(Client.id).where(Client.id == support_client_id)
+        ) is not None
 
-    if category_in_catalog or check_client:
-        engine = create_engine(get_database_url(), hide_parameters=True)
-        try:
-            with engine.connect() as connection:
-                if check_client:
-                    client_exists = connection.scalar(
-                        select(Client.id).where(Client.id == support_client_id)
-                    ) is not None
-                if category_in_catalog:
-                    category_exists = connection.scalar(
-                        select(Category.name).where(Category.name == category)
-                    ) == category
-        finally:
-            engine.dispose()
+    category_id = None
+    if category in CATEGORY_NAMES:
+        stored_category = connection.execute(
+            select(Category.id, Category.name).where(Category.name == category)
+        ).one_or_none()
+        if stored_category is not None and stored_category.name == category:
+            category_id = stored_category.id
 
     invalid_fields: dict[str, str] = {}
     if support_client_id is not None and not client_exists:
         invalid_fields["client_id"] = "Client does not exist"
-    if category is not None and not category_exists:
+    if category is not None and category_id is None:
         invalid_fields["category"] = "Category is not available in the initial catalog"
     if priority is not None and priority not in TICKET_PRIORITIES:
         invalid_fields["priority"] = "Priority is not in the ticket catalog"
-    return [
+    return category_id, [
         {"type": "value_error", "loc": ("body", field), "msg": message}
         for field, message in invalid_fields.items()
     ]
@@ -199,8 +232,11 @@ def _ticket_reference_errors(
 
 @router.post(
     "",
-    status_code=501,
-    responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket body."}},
+    status_code=201,
+    responses={
+        422: {"model": TicketCreationValidationError, "description": "Invalid ticket body."},
+        501: {"description": "Ticket creation for support is not implemented yet."},
+    },
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -209,10 +245,41 @@ def _ticket_reference_errors(
     },
 )
 def create_ticket(
-    _identity: TicketIdentity,
-    _payload: Annotated[TicketCreationRequest, Depends(read_ticket_creation)],
-) -> None:
-    raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
+    identity: TicketIdentity,
+    body: Annotated[object, Depends(read_ticket_creation)],
+) -> TicketResponse:
+    engine = create_engine(get_database_url(), hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            payload, category_id = _validate_ticket_creation(connection, body, identity)
+            if identity.role == "support":
+                raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
+
+            row = connection.execute(
+                Ticket.__table__
+                .insert()
+                .values(
+                    client_id=payload.client_id,
+                    category_id=category_id,
+                    priority=payload.priority,
+                    description=payload.description,
+                )
+                .returning(Ticket.__table__)
+            ).one()
+            ticket = TicketResponse(
+                id=row.id,
+                client_id=row.client_id,
+                category=payload.category,
+                priority=row.priority,
+                description=row.description,
+                created_at=row.created_at.astimezone(UTC),
+                status=row.status,
+                assignee_id=row.assignee_id,
+                level=row.level,
+            )
+        return ticket
+    finally:
+        engine.dispose()
 
 
 @router.get("", status_code=501)
