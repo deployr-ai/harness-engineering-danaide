@@ -7,6 +7,7 @@ from httpx2 import Response
 from sqlalchemy.engine import Engine
 
 from app.main import app
+from app.models import Category
 from app.tickets import TicketCreationRequest
 
 
@@ -21,6 +22,12 @@ def ticket_client(auth_context: tuple[TestClient, Engine]) -> Iterator[TestClien
 @pytest.fixture
 def client_headers(ticket_client: TestClient) -> dict[str, str]:
     token = login_as(ticket_client, "cliente-10001", "MDA_SEED_PASSWORD_CLIENT_10001")
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def support_headers(ticket_client: TestClient) -> dict[str, str]:
+    token = login_as(ticket_client, "soporte-demo", "MDA_SEED_PASSWORD_SUPPORT")
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -182,6 +189,205 @@ def test_r31_ticket_creation_accepts_valid_field_types(
 
     assert response.status_code == 501
     assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+
+
+@pytest.mark.parametrize(
+    "client_id",
+    [pytest.param(99999, id="missing"), pytest.param(2**63, id="outside-bigint")],
+)
+def test_r9_ticket_creation_support_rejects_unknown_client(
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    client_id: int,
+) -> None:
+    payload = {**valid_ticket_payload, "client_id": client_id}
+
+    response = ticket_client.post("/tickets", headers=support_headers, json=payload)
+
+    assert _validation_locations(response) == {("body", "client_id")}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("category", "synthetic-unknown-category", id="unknown-category"),
+        pytest.param("category", "accesos", id="category-case"),
+        pytest.param("category", " Accesos", id="category-leading-space"),
+        pytest.param("category", "Accesos ", id="category-trailing-space"),
+        pytest.param("priority", "Normal", id="unknown-priority"),
+        pytest.param("priority", "alta", id="priority-case"),
+        pytest.param("priority", " Alta", id="priority-leading-space"),
+        pytest.param("priority", "Alta ", id="priority-trailing-space"),
+    ],
+)
+def test_r9_ticket_creation_requires_exact_catalog_values(
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    field: str,
+    value: str,
+) -> None:
+    response = ticket_client.post(
+        "/tickets", headers=support_headers, json={**valid_ticket_payload, field: value}
+    )
+
+    assert _validation_locations(response) == {("body", field)}
+
+
+def test_r9_ticket_creation_rejects_stored_category_outside_initial_catalog(
+    auth_context: tuple[TestClient, Engine],
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    _, engine = auth_context
+    category = "synthetic-outside-initial-catalog"
+    with engine.begin() as connection:
+        connection.execute(Category.__table__.insert().values(name=category))
+
+    response = ticket_client.post(
+        "/tickets", headers=support_headers, json={**valid_ticket_payload, "category": category}
+    )
+
+    assert _validation_locations(response) == {("body", "category")}
+    assert category not in response.text
+
+
+def test_r9_ticket_creation_requires_the_initial_category_to_exist_in_postgres(
+    auth_context: tuple[TestClient, Engine],
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    _, engine = auth_context
+    with engine.begin() as connection:
+        connection.execute(
+            Category.__table__.delete().where(Category.name == valid_ticket_payload["category"])
+        )
+
+    response = ticket_client.post("/tickets", headers=support_headers, json=valid_ticket_payload)
+
+    assert _validation_locations(response) == {("body", "category")}
+
+
+def test_r9_ticket_creation_reports_all_invalid_references(
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    payload = {**valid_ticket_payload, "client_id": 99999, "category": "Otro", "priority": "Normal"}
+
+    response = ticket_client.post("/tickets", headers=support_headers, json=payload)
+
+    assert _validation_locations(response) == {
+        ("body", "client_id"),
+        ("body", "category"),
+        ("body", "priority"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("invalid_values", "expected_fields"),
+    [
+        pytest.param(
+            {"description": "", "client_id": 99999, "category": "Otro", "priority": "Normal"},
+            {"description", "client_id", "category", "priority"},
+            id="blank-description",
+        ),
+        pytest.param(
+            {"client_id": "10001", "category": "Otro", "priority": "Normal"},
+            {"client_id", "category", "priority"},
+            id="wrong-client-type",
+        ),
+        pytest.param(
+            {"category": None, "client_id": 99999, "priority": "Normal"},
+            {"category", "client_id", "priority"},
+            id="null-category",
+        ),
+    ],
+)
+def test_ticket_creation_combines_basic_and_reference_errors(
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    invalid_values: dict[str, object],
+    expected_fields: set[str],
+) -> None:
+    response = ticket_client.post(
+        "/tickets", headers=support_headers, json={**valid_ticket_payload, **invalid_values}
+    )
+
+    assert _validation_locations(response) == {("body", field) for field in expected_fields}
+    assert len(response.json()["detail"]) == len(expected_fields)
+
+
+def test_ticket_creation_combined_errors_hide_other_client_ids(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    payload = {**valid_ticket_payload, "description": "", "category": "Otro"}
+    existing = ticket_client.post(
+        "/tickets", headers=client_headers, json={**payload, "client_id": 10002}
+    )
+    missing = ticket_client.post(
+        "/tickets", headers=client_headers, json={**payload, "client_id": 99999}
+    )
+
+    assert _validation_locations(existing) == {("body", "category"), ("body", "description")}
+    assert missing.status_code == existing.status_code
+    assert missing.json() == existing.json()
+
+
+@pytest.mark.parametrize(
+    ("category", "priority"),
+    [
+        ("Accesos", "Baja"),
+        ("Conectividad", "Media"),
+        ("Aplicaciones", "Alta"),
+        ("Equipamiento", "Urgente"),
+    ],
+)
+def test_r9_ticket_creation_support_accepts_seeded_references(
+    ticket_client: TestClient,
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    category: str,
+    priority: str,
+) -> None:
+    payload = {**valid_ticket_payload, "category": category, "priority": priority}
+
+    response = ticket_client.post("/tickets", headers=support_headers, json=payload)
+
+    assert response.status_code == 501
+    assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+
+
+def test_ticket_creation_hides_the_existence_of_other_client_ids(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    existing = ticket_client.post(
+        "/tickets", headers=client_headers, json={**valid_ticket_payload, "client_id": 10002}
+    )
+    missing = ticket_client.post(
+        "/tickets", headers=client_headers, json={**valid_ticket_payload, "client_id": 99999}
+    )
+
+    assert existing.status_code == missing.status_code
+    assert existing.json() == missing.json()
+
+
+def test_r9_ticket_creation_documents_catalogs() -> None:
+    operation = app.openapi()["paths"]["/tickets"]["post"]
+    schema = operation["requestBody"]["content"]["application/json"]["schema"]
+    fields = schema["properties"]
+    assert set(fields["category"]["enum"]) == {
+        "Accesos", "Conectividad", "Aplicaciones", "Equipamiento",
+    }
+    assert fields["priority"]["enum"] == ["Baja", "Media", "Alta", "Urgente"]
 
 
 @pytest.mark.parametrize("content", ["", '{"description":"synthetic-json-marker",'])
