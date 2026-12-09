@@ -58,6 +58,7 @@ def seeded_auth_engine(isolated_engine: Engine) -> Engine:
         capture_output=True,
         check=False,
         text=True,
+        timeout=30,
     )
     assert result.returncode == 0, (
         f"Seed command exited {result.returncode}.\n"

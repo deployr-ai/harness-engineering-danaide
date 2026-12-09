@@ -125,3 +125,12 @@ docker compose --project-name mesa-ayuda-test --profile test down
 
 El proyecto `mesa-ayuda-test` usa una base temporal propia. Los comandos `down`
 de este bloque detienen los servicios de ese proyecto.
+
+La suite verifica la persistencia tras un reinicio real de la API. Ejecuta dos
+procesos Uvicorn consecutivos dentro del contenedor de pruebas, sobre la misma
+base PostgreSQL. Para ejecutar solo esta verificación, reemplazá el paso `run`
+del bloque anterior por este comando.
+
+```sh
+docker compose --project-name mesa-ayuda-test --profile test run --rm test pytest -q tests/test_ticket_restart.py
+```
