@@ -30,7 +30,7 @@ Son decisiones de implementación y contrato técnico para esta fase; no agregan
 
 | Caso | Tratamiento propuesto | Prueba prevista |
 | --- | --- | --- |
-| Token ausente, malformado, desconocido o vencido | 401 sin datos ni escrituras; operaciones recibe 403 en las tres rutas de tickets | `test_authentication_required` parametrizado por ruta/token y `test_operations_denied`; R3–R4 |
+| Token ausente, malformado, desconocido o vencido | 401 sin datos ni escrituras; operaciones recibe 403 en las tres rutas de tickets | `test_r3_ticket_routes_require_active_sessions` y `test_r4_ticket_routes_deny_operations`, parametrizados por ruta. R3–R4 |
 | Usuario inexistente frente a contraseña incorrecta | Mismo código y cuerpo genérico; no devolver usuario ni contraseña | `test_login_failure_is_generic`; R2 |
 | Varias creaciones simultáneas | IDs distintos y datos íntegros; no prometer IDs consecutivos | `test_concurrent_creation_unique_ids` contra PostgreSQL; R11 |
 | Límite de descripción con espacios y Unicode | Contar caracteres del texto recibido, antes de cualquier transformación; conservar descripción aceptada exactamente | `test_description_boundaries`: 1, 5.000 y 5.001 caracteres, espacios alrededor, Unicode y solo blancos; R8, R11–R12 |
@@ -67,4 +67,4 @@ No se detectan contradicciones entre constitución y spec. Las URLs de Jira sigu
 - Documentar como interfaz de ejecución `docker compose up --build`, la carga explícita con `docker compose run --rm -e ... api python -m app.seed` y `docker compose run --rm test` (servicio `test` separado de la base de desarrollo). El entorno y PostgreSQL se verificaron en T01; T02 incorporó migraciones y T03 el seed. CI ejecutará la suite completa desde una base limpia.
 - Cierre de implementación: suite verde, evidencia de rojo/verde, revisión de contrato OpenAPI y ausencia de secretos/datos sensibles en logs, revisión de otro integrante y CI aprobada antes de merge. No marcar MDA-1 en backlog antes del merge.
 
-T01–T04 están implementadas y verificadas: entorno FastAPI/PostgreSQL en Compose, migración inicial, seed explícito e idempotente, login con sesiones y suite contra PostgreSQL de base limpia (14 passed). La autorización de rutas y las operaciones de tickets siguen pendientes, junto con T05–T21; MDA-1 no está completo.
+T01–T05 están implementadas y verificadas. El entorno de Compose incluye FastAPI, PostgreSQL, migraciones, seed explícito e idempotente y login con sesiones. Las tres rutas de tickets validan la sesión Bearer y el rol, y documentan sus rechazos en OpenAPI. Los manejadores provisionales devuelven `501` para cliente y soporte. La suite contra PostgreSQL limpio registró 66 pruebas y 2 subpruebas aprobadas. Las operaciones de tickets se completarán en T06–T21.

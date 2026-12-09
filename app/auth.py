@@ -30,6 +30,17 @@ class LoginSession:
     expires_in: int
 
 
+@dataclass(frozen=True)
+class AuthenticatedIdentity:
+    identity_id: int
+    role: str
+    client_id: int | None
+
+
+def _hash_session_token(access_token: str) -> str:
+    return hashlib.sha256(access_token.encode("utf-8")).hexdigest()
+
+
 def authenticate_and_create_session(
     username: str, password: str, *, expires_in: int
 ) -> LoginSession:
@@ -55,13 +66,12 @@ def authenticate_and_create_session(
             raise InvalidCredentials
 
         access_token = secrets.token_urlsafe(32)
-        token_hash = hashlib.sha256(access_token.encode("utf-8")).hexdigest()
         expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
         with engine.begin() as connection:
             connection.execute(
                 Session.__table__.insert().values(
                     identity_id=identity["id"],
-                    token_hash=token_hash,
+                    token_hash=_hash_session_token(access_token),
                     expires_at=expires_at,
                 )
             )
@@ -69,6 +79,26 @@ def authenticate_and_create_session(
         return LoginSession(access_token=access_token, expires_in=expires_in)
     finally:
         engine.dispose()
+
+
+def find_active_session_identity(access_token: str) -> AuthenticatedIdentity | None:
+    """Resolve identity from an unexpired session without modifying it."""
+    engine = create_engine(get_database_url(), hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            identity = connection.execute(
+                select(Identity.id, Identity.role, Identity.client_id, Session.expires_at)
+                .join(Session, Session.identity_id == Identity.id)
+                .where(Session.token_hash == _hash_session_token(access_token))
+            ).one_or_none()
+    finally:
+        engine.dispose()
+
+    if identity is None or identity.expires_at <= datetime.now(UTC):
+        return None
+    return AuthenticatedIdentity(
+        identity_id=identity.id, role=identity.role, client_id=identity.client_id
+    )
 
 
 def session_ttl_seconds() -> int:
