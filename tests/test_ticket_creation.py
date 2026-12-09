@@ -1,13 +1,16 @@
 from collections.abc import Iterator
+from datetime import datetime, timedelta
+import json
 
 import pytest
 from auth_helpers import login_as, ticket_rows
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from sqlalchemy import Select, event
 from sqlalchemy.engine import Engine
 
 from app.main import app
-from app.models import Category
+from app.models import Category, Client
 from app.tickets import TicketCreationRequest
 
 
@@ -20,8 +23,9 @@ def ticket_client(auth_context: tuple[TestClient, Engine]) -> Iterator[TestClien
 
 
 @pytest.fixture
-def client_headers(ticket_client: TestClient) -> dict[str, str]:
-    token = login_as(ticket_client, "cliente-10001", "MDA_SEED_PASSWORD_CLIENT_10001")
+def client_headers(auth_context: tuple[TestClient, Engine]) -> dict[str, str]:
+    client, _ = auth_context
+    token = login_as(client, "cliente-10001", "MDA_SEED_PASSWORD_CLIENT_10001")
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -79,17 +83,18 @@ def test_r8_ticket_creation_reports_all_invalid_fields(
     [pytest.param("á", id="one-character"), pytest.param(" " + "á" * 4998 + " ", id="5000")],
 )
 def test_r8_ticket_creation_accepts_descriptions_within_limit(
-    ticket_client: TestClient,
+    auth_context: tuple[TestClient, Engine],
     client_headers: dict[str, str],
     valid_ticket_payload: dict[str, int | str],
     description: str,
 ) -> None:
+    client, _ = auth_context
     valid_ticket_payload["description"] = description
 
-    response = ticket_client.post("/tickets", headers=client_headers, json=valid_ticket_payload)
+    response = client.post("/tickets", headers=client_headers, json=valid_ticket_payload)
 
-    assert response.status_code == 501
-    assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+    assert response.status_code == 201
+    assert response.json()["description"] == description
 
 
 def test_r8_ticket_creation_counts_spaces_in_unicode_description(
@@ -181,14 +186,15 @@ def test_r31_ticket_creation_requires_json_strings_for_text_fields(
 
 
 def test_r31_ticket_creation_accepts_valid_field_types(
-    ticket_client: TestClient,
+    auth_context: tuple[TestClient, Engine],
     client_headers: dict[str, str],
     valid_ticket_payload: dict[str, int | str],
 ) -> None:
-    response = ticket_client.post("/tickets", headers=client_headers, json=valid_ticket_payload)
+    client, _ = auth_context
 
-    assert response.status_code == 501
-    assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+    response = client.post("/tickets", headers=client_headers, json=valid_ticket_payload)
+
+    assert response.status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -364,20 +370,154 @@ def test_r9_ticket_creation_support_accepts_seeded_references(
     assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
 
 
-def test_ticket_creation_hides_the_existence_of_other_client_ids(
+def test_r5_ticket_creation_hides_the_existence_of_other_client_ids(
     ticket_client: TestClient,
     client_headers: dict[str, str],
     valid_ticket_payload: dict[str, int | str],
 ) -> None:
-    existing = ticket_client.post(
-        "/tickets", headers=client_headers, json={**valid_ticket_payload, "client_id": 10002}
-    )
-    missing = ticket_client.post(
-        "/tickets", headers=client_headers, json={**valid_ticket_payload, "client_id": 99999}
+    client_lookups = []
+
+    def track_client_lookup(_connection, statement, *_args):
+        if isinstance(statement, Select) and Client.__table__ in statement.get_final_froms():
+            client_lookups.append(statement)
+
+    event.listen(Engine, "before_execute", track_client_lookup)
+    try:
+        for client_id in (10002, 99999, 2**63):
+            response = ticket_client.post(
+                "/tickets", headers=client_headers, json={**valid_ticket_payload, "client_id": client_id}
+            )
+
+            assert response.status_code == 403
+            assert response.json() == {"detail": {"code": "forbidden"}}
+    finally:
+        event.remove(Engine, "before_execute", track_client_lookup)
+
+    assert not client_lookups
+
+
+def test_r6_r10_r11_client_creation_persists_complete_ticket(
+    auth_context: tuple[TestClient, Engine],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    client, engine = auth_context
+    created = {}
+    for client_id, category in ((10001, "Accesos"), (10002, "Conectividad")):
+        token = login_as(client, f"cliente-{client_id}", f"MDA_SEED_PASSWORD_CLIENT_{client_id}")
+        payload = {
+            **valid_ticket_payload,
+            "client_id": client_id,
+            "category": category,
+            "description": "  Solicitud sintética áñ\t ",
+        }
+
+        response = client.post("/tickets", headers={"Authorization": f"Bearer {token}"}, json=payload)
+
+        assert response.status_code == 201
+        body = response.json()
+        ticket_id = body["id"]
+        assert type(ticket_id) is int and ticket_id > 0
+        assert body == {
+            **payload,
+            "id": ticket_id,
+            "created_at": body["created_at"],
+            "status": "abierto",
+            "assignee_id": None,
+            "level": 1,
+        }
+        instant = datetime.fromisoformat(body["created_at"])
+        assert instant.utcoffset() == timedelta(0)
+        assert ticket_id not in created
+        created[ticket_id] = (body, instant)
+
+    rows = ticket_rows(engine)
+    assert len(rows) == len(created)
+    with engine.connect() as connection:
+        categories = {row.id: row.name for row in connection.execute(Category.__table__.select())}
+    for row in rows:
+        body, instant = created[row.id]
+        assert row.client_id == body["client_id"]
+        assert categories[row.category_id] == body["category"]
+        assert row.priority == body["priority"]
+        assert row.description == body["description"]
+        assert row.created_at == instant
+        assert row.status == "abierto"
+        assert row.assignee_id is None
+        assert row.level == 1
+
+
+def test_server_fields_cannot_be_set(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    server_fields = {
+        "id": 100,
+        "created_at": "2000-01-01T00:00:00Z",
+        "status": "cerrado",
+        "assignee_id": 1,
+        "level": 3,
+    }
+
+    response = ticket_client.post(
+        "/tickets", headers=client_headers, json={**valid_ticket_payload, **server_fields}
     )
 
-    assert existing.status_code == missing.status_code
-    assert existing.json() == missing.json()
+    assert _validation_locations(response) == {("body", field) for field in server_fields}
+
+
+@pytest.mark.parametrize(
+    "description",
+    [pytest.param("synthetic\x00description", id="nul"), pytest.param("synthetic\ud800", id="surrogate")],
+)
+def test_ticket_creation_rejects_description_that_postgres_cannot_store(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    description: str,
+) -> None:
+    response = ticket_client.post(
+        "/tickets",
+        headers={**client_headers, "Content-Type": "application/json"},
+        content=json.dumps({**valid_ticket_payload, "description": description}),
+    )
+
+    assert _validation_locations(response) == {("body", "description")}
+    assert "synthetic" not in response.text
+
+
+@pytest.mark.parametrize("unknown_field", ["synthetic-private-field", "\ud800"], ids=["private", "surrogate"])
+def test_ticket_creation_hides_unknown_field_names_and_reports_known_errors(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    unknown_field: str,
+) -> None:
+    payload = {**valid_ticket_payload, unknown_field: "ignored", "level": 3, "category": "Otro"}
+    response = ticket_client.post(
+        "/tickets",
+        headers={**client_headers, "Content-Type": "application/json"},
+        content=json.dumps(payload),
+    )
+
+    assert _validation_locations(response) == {("body",), ("body", "level"), ("body", "category")}
+    assert len(response.json()["detail"]) == 3
+    assert unknown_field not in response.text
+
+
+def test_ticket_creation_documents_created_ticket() -> None:
+    schema = app.openapi()
+    operation = schema["paths"]["/tickets"]["post"]
+    request_schema = operation["requestBody"]["content"]["application/json"]["schema"]
+    assert request_schema["additionalProperties"] is False
+    response_schema = operation["responses"]["201"]["content"]["application/json"]["schema"]
+    response_model = schema["components"]["schemas"][response_schema["$ref"].rsplit("/", 1)[-1]]
+    fields = response_model["properties"]
+    assert set(response_model["required"]) == set(fields) == {
+        "id", "client_id", "category", "priority", "description", "created_at", "status", "assignee_id", "level",
+    }
+    assert fields["created_at"]["format"] == "date-time"
+    assert {option["type"] for option in fields["assignee_id"]["anyOf"]} == {"integer", "null"}
 
 
 def test_r9_ticket_creation_documents_catalogs() -> None:
