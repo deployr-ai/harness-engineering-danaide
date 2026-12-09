@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.engine import Engine, Row
@@ -17,7 +18,7 @@ SYNTHETIC_PASSWORDS = {
 }
 
 
-def login_as(client: TestClient, username: str, password_name: str) -> str:
+def login_as(client: TestClient | httpx2.Client, username: str, password_name: str) -> str:
     response = client.post(
         "/auth/login", json={"username": username, "password": SYNTHETIC_PASSWORDS[password_name]}
     )

@@ -101,6 +101,14 @@ positivo en segundos y que permita calcular una fecha de vencimiento. Las
 credenciales inválidas responden con HTTP 401 y el mismo error genérico para un
 username inexistente o un password incorrecto.
 
+`GET /tickets/{id}` requiere `Authorization: Bearer <access_token>`. Devuelve
+HTTP 200 con los mismos campos que `POST /tickets`. Cada cliente puede consultar
+sus tickets y soporte puede consultar los de cualquier cliente. Un ticket ajeno
+para el cliente y un ticket inexistente devuelven el mismo cuerpo HTTP 404,
+`{"detail":{"code":"ticket_not_found"}}`. Con una sesión autorizada, un `id`
+que no sea un entero decimal positivo entre 1 y 9223372036854775807 devuelve
+HTTP 422 e identifica el parámetro de ruta `id`.
+
 La API queda disponible en `http://localhost:8000`. `/health/live` verifica que
 la aplicación responde y `/health/ready` verifica también la conexión a
 PostgreSQL.
@@ -117,3 +125,12 @@ docker compose --project-name mesa-ayuda-test --profile test down
 
 El proyecto `mesa-ayuda-test` usa una base temporal propia. Los comandos `down`
 de este bloque detienen los servicios de ese proyecto.
+
+La suite verifica la persistencia tras un reinicio real de la API. Ejecuta dos
+procesos Uvicorn consecutivos dentro del contenedor de pruebas, sobre la misma
+base PostgreSQL. Para ejecutar solo esta verificación, reemplazá el paso `run`
+del bloque anterior por este comando.
+
+```sh
+docker compose --project-name mesa-ayuda-test --profile test run --rm test pytest -q tests/test_ticket_restart.py
+```

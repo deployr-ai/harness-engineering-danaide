@@ -1,6 +1,8 @@
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import json
+from threading import Barrier
 
 import pytest
 from auth_helpers import login_as, ticket_rows
@@ -30,8 +32,9 @@ def client_headers(auth_context: tuple[TestClient, Engine]) -> dict[str, str]:
 
 
 @pytest.fixture
-def support_headers(ticket_client: TestClient) -> dict[str, str]:
-    token = login_as(ticket_client, "soporte-demo", "MDA_SEED_PASSWORD_SUPPORT")
+def support_headers(auth_context: tuple[TestClient, Engine]) -> dict[str, str]:
+    client, _ = auth_context
+    token = login_as(client, "soporte-demo", "MDA_SEED_PASSWORD_SUPPORT")
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -356,18 +359,20 @@ def test_ticket_creation_combined_errors_hide_other_client_ids(
     ],
 )
 def test_r9_ticket_creation_support_accepts_seeded_references(
-    ticket_client: TestClient,
+    auth_context: tuple[TestClient, Engine],
     support_headers: dict[str, str],
     valid_ticket_payload: dict[str, int | str],
     category: str,
     priority: str,
 ) -> None:
+    client, _ = auth_context
     payload = {**valid_ticket_payload, "category": category, "priority": priority}
 
-    response = ticket_client.post("/tickets", headers=support_headers, json=payload)
+    response = client.post("/tickets", headers=support_headers, json=payload)
 
-    assert response.status_code == 501
-    assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+    assert response.status_code == 201
+    assert response.json()["category"] == category
+    assert response.json()["priority"] == priority
 
 
 def test_r5_ticket_creation_hides_the_existence_of_other_client_ids(
@@ -396,14 +401,20 @@ def test_r5_ticket_creation_hides_the_existence_of_other_client_ids(
     assert not client_lookups
 
 
-def test_r6_r10_r11_client_creation_persists_complete_ticket(
+@pytest.mark.parametrize("role", ["client", "support"])
+def test_r6_r7_r10_r11_creation_persists_complete_ticket(
     auth_context: tuple[TestClient, Engine],
     valid_ticket_payload: dict[str, int | str],
+    support_headers: dict[str, str],
+    role: str,
 ) -> None:
     client, engine = auth_context
     created = {}
     for client_id, category in ((10001, "Accesos"), (10002, "Conectividad")):
-        token = login_as(client, f"cliente-{client_id}", f"MDA_SEED_PASSWORD_CLIENT_{client_id}")
+        headers = support_headers
+        if role == "client":
+            token = login_as(client, f"cliente-{client_id}", f"MDA_SEED_PASSWORD_CLIENT_{client_id}")
+            headers = {"Authorization": f"Bearer {token}"}
         payload = {
             **valid_ticket_payload,
             "client_id": client_id,
@@ -411,7 +422,7 @@ def test_r6_r10_r11_client_creation_persists_complete_ticket(
             "description": "  Solicitud sintética áñ\t ",
         }
 
-        response = client.post("/tickets", headers={"Authorization": f"Bearer {token}"}, json=payload)
+        response = client.post("/tickets", headers=headers, json=payload)
 
         assert response.status_code == 201
         body = response.json()
@@ -444,6 +455,98 @@ def test_r6_r10_r11_client_creation_persists_complete_ticket(
         assert row.status == "abierto"
         assert row.assignee_id is None
         assert row.level == 1
+
+
+def test_concurrent_creation_unique_ids(
+    auth_context: tuple[TestClient, Engine],
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    client, engine = auth_context
+    payloads = [
+        {**valid_ticket_payload, "client_id": 10001 + index % 2, "description": f"Concurrent ticket {index}"}
+        for index in range(6)
+    ]
+    start = Barrier(len(payloads), timeout=10)
+
+    def create_ticket(payload: dict[str, int | str]) -> Response:
+        start.wait()
+        return client.post("/tickets", headers=support_headers, json=payload)
+
+    with ThreadPoolExecutor(max_workers=len(payloads)) as workers:
+        responses = list(workers.map(create_ticket, payloads))
+
+    assert all(response.status_code == 201 for response in responses)
+    bodies = [response.json() for response in responses]
+    assert len({body["id"] for body in bodies}) == len(payloads)
+    assert [(body["client_id"], body["description"]) for body in bodies] == [
+        (payload["client_id"], payload["description"]) for payload in payloads
+    ]
+    assert {row.id: (row.client_id, row.description) for row in ticket_rows(engine)} == {
+        body["id"]: (body["client_id"], body["description"]) for body in bodies
+    }
+
+
+@pytest.mark.parametrize("role", ["client", "support"])
+def test_failed_insert_rolls_back(
+    auth_context: tuple[TestClient, Engine],
+    client_headers: dict[str, str],
+    support_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    caplog: pytest.LogCaptureFixture,
+    role: str,
+) -> None:
+    client, engine = auth_context
+    assert client.post("/tickets", headers=client_headers, json=valid_ticket_payload).status_code == 201
+    before = ticket_rows(engine)
+    headers = support_headers if role == "support" else client_headers
+    marker = "synthetic-private-description-for-rollback"
+    payload = {
+        **valid_ticket_payload,
+        "client_id": 10002 if role == "support" else 10001,
+        "description": marker,
+    }
+
+    # Fail at commit, after INSERT ... RETURNING has produced a ticket.
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            """
+            CREATE FUNCTION reject_test_ticket() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'Rejected test ticket: %%', NEW.description USING ERRCODE = '23514';
+            END;
+            $$
+            """
+        )
+        connection.exec_driver_sql(
+            """
+            CREATE CONSTRAINT TRIGGER reject_test_ticket
+            AFTER INSERT ON tickets DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION reject_test_ticket()
+            """
+        )
+    try:
+        response = client.post("/tickets", headers=headers, json=payload)
+
+        assert response.status_code == 500
+        assert response.json() == {"detail": {"code": "ticket_creation_failed"}}
+        assert marker not in response.text
+        assert marker not in caplog.text
+        assert headers["Authorization"] not in caplog.text
+        assert ticket_rows(engine) == before
+    finally:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("DROP TRIGGER reject_test_ticket ON tickets")
+            connection.exec_driver_sql("DROP FUNCTION reject_test_ticket()")
+
+    retry = client.post("/tickets", headers=headers, json=payload)
+
+    assert retry.status_code == 201
+    rows = ticket_rows(engine)
+    assert len(rows) == len(before) + 1
+    assert rows[-1].id == retry.json()["id"]
+    assert rows[-1].client_id == payload["client_id"]
+    assert rows[-1].description == marker
 
 
 def test_server_fields_cannot_be_set(
@@ -518,6 +621,14 @@ def test_ticket_creation_documents_created_ticket() -> None:
     }
     assert fields["created_at"]["format"] == "date-time"
     assert {option["type"] for option in fields["assignee_id"]["anyOf"]} == {"integer", "null"}
+
+
+def test_ticket_creation_documents_write_failure() -> None:
+    responses = app.openapi()["paths"]["/tickets"]["post"]["responses"]
+
+    assert "501" not in responses
+    schema = responses["500"]["content"]["application/json"]["schema"]
+    assert schema["properties"]["detail"]["properties"]["code"]["const"] == "ticket_creation_failed"
 
 
 def test_r9_ticket_creation_documents_catalogs() -> None:
