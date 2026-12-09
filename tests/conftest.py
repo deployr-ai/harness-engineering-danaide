@@ -1,14 +1,21 @@
 from collections.abc import Iterator
+import os
+from pathlib import Path
+import subprocess
+import sys
 from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from auth_helpers import SYNTHETIC_PASSWORDS
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import Engine, URL
 from sqlalchemy.pool import NullPool
 
 from app.database import get_database_url
+from app.main import app
 
 
 @pytest.fixture(scope="session")
@@ -40,6 +47,42 @@ def isolated_engine(migrated_engine: Engine) -> Iterator[Engine]:
         yield migrated_engine
     finally:
         _clear_test_data(migrated_engine)
+
+
+@pytest.fixture
+def seeded_auth_engine(isolated_engine: Engine) -> Engine:
+    result = subprocess.run(
+        [sys.executable, "-m", "app.seed"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, **SYNTHETIC_PASSWORDS},
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == 0, (
+        f"Seed command exited {result.returncode}.\n"
+        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    )
+    return isolated_engine
+
+
+@pytest.fixture
+def auth_context(
+    seeded_auth_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[TestClient, Engine]]:
+    monkeypatch.delenv("MDA_SESSION_TTL_SECONDS", raising=False)
+    with TestClient(app) as client:
+        yield client, seeded_auth_engine
+
+
+@pytest.fixture
+def valid_ticket_payload() -> dict[str, int | str]:
+    return {
+        "client_id": 10001,
+        "category": "Accesos",
+        "priority": "Alta",
+        "description": "synthetic-request-description",
+    }
 
 
 def _require_test_database(database_name: str | None) -> None:

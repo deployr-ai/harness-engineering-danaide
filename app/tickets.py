@@ -1,10 +1,13 @@
 """Ticket routes and their shared authorization policy."""
 
+from json import JSONDecodeError
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.auth import AuthenticatedIdentity, find_active_session_identity
 
@@ -75,8 +78,65 @@ def require_ticket_access(
 TicketIdentity = Annotated[AuthenticatedIdentity, Depends(require_ticket_access)]
 
 
-@router.post("", status_code=501)
-def create_ticket(_identity: TicketIdentity) -> None:
+class TicketCreationRequest(BaseModel):
+    client_id: int
+    category: str = Field(min_length=1)
+    priority: str = Field(min_length=1)
+    description: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("category", "priority", "description")
+    @classmethod
+    def require_nonblank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field must not be blank")
+        return value
+
+
+class TicketFieldError(BaseModel):
+    type: str
+    loc: list[str | int]
+    msg: str
+
+
+class TicketCreationValidationError(BaseModel):
+    detail: list[TicketFieldError]
+
+
+async def read_ticket_creation(request: Request, _identity: TicketIdentity) -> TicketCreationRequest:
+    """Read and validate the body after the ticket access check has succeeded."""
+    try:
+        payload = await request.json()
+    except (JSONDecodeError, UnicodeDecodeError):
+        raise RequestValidationError(
+            [{"type": "json_invalid", "loc": ("body",), "msg": "Body must be valid JSON"}]
+        ) from None
+
+    try:
+        return TicketCreationRequest.model_validate(payload)
+    except ValidationError as error:
+        raise RequestValidationError(
+            [
+                {**item, "loc": ("body", *item["loc"])}
+                for item in error.errors(include_input=False, include_context=False, include_url=False)
+            ]
+        ) from None
+
+
+@router.post(
+    "",
+    status_code=501,
+    responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket body."}},
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": TicketCreationRequest.model_json_schema()}},
+        },
+    },
+)
+def create_ticket(
+    _identity: TicketIdentity,
+    _payload: Annotated[TicketCreationRequest, Depends(read_ticket_creation)],
+) -> None:
     raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
 
 
