@@ -108,6 +108,82 @@ def test_r8_ticket_creation_preserves_the_original_description(
     assert TicketCreationRequest.model_validate(valid_ticket_payload).description == original_description
 
 
+@pytest.mark.parametrize("field", ["client_id", "category", "priority", "description"])
+def test_r31_ticket_creation_rejects_null_fields(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    field: str,
+) -> None:
+    response = ticket_client.post(
+        "/tickets", headers=client_headers, json={**valid_ticket_payload, field: None}
+    )
+
+    assert _validation_locations(response) == {("body", field)}
+
+
+@pytest.mark.parametrize(
+    "client_id",
+    [
+        pytest.param(0, id="zero"),
+        pytest.param(-1, id="negative"),
+        pytest.param(1.5, id="fractional-number"),
+        pytest.param(1.0, id="integral-decimal"),
+        pytest.param("10001", id="numeric-string"),
+        pytest.param(True, id="boolean"),
+        pytest.param({"value": 10001}, id="object"),
+        pytest.param([10001], id="list"),
+    ],
+)
+def test_r31_ticket_creation_requires_a_positive_json_integer_client_id(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    client_id: object,
+) -> None:
+    response = ticket_client.post(
+        "/tickets", headers=client_headers, json={**valid_ticket_payload, "client_id": client_id}
+    )
+
+    assert _validation_locations(response) == {("body", "client_id")}
+
+
+@pytest.mark.parametrize("field", ["category", "priority", "description"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(1, id="integer"),
+        pytest.param(1.5, id="decimal"),
+        pytest.param(False, id="boolean"),
+        pytest.param({"value": "synthetic-text"}, id="object"),
+        pytest.param(["synthetic-text"], id="list"),
+    ],
+)
+def test_r31_ticket_creation_requires_json_strings_for_text_fields(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+    field: str,
+    value: object,
+) -> None:
+    response = ticket_client.post(
+        "/tickets", headers=client_headers, json={**valid_ticket_payload, field: value}
+    )
+
+    assert _validation_locations(response) == {("body", field)}
+
+
+def test_r31_ticket_creation_accepts_valid_field_types(
+    ticket_client: TestClient,
+    client_headers: dict[str, str],
+    valid_ticket_payload: dict[str, int | str],
+) -> None:
+    response = ticket_client.post("/tickets", headers=client_headers, json=valid_ticket_payload)
+
+    assert response.status_code == 501
+    assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+
+
 @pytest.mark.parametrize("content", ["", '{"description":"synthetic-json-marker",'])
 def test_ticket_creation_rejects_absent_or_malformed_json(
     ticket_client: TestClient, client_headers: dict[str, str], content: str
@@ -143,7 +219,12 @@ def test_ticket_creation_documents_required_body_and_validation_errors() -> None
     assert body["required"] is True
     payload = body["content"]["application/json"]["schema"]
     assert set(payload["required"]) == {"client_id", "category", "priority", "description"}
-    assert payload["properties"]["description"]["maxLength"] == 5000
+    fields = payload["properties"]
+    assert fields["client_id"]["type"] == "integer"
+    assert fields["client_id"]["exclusiveMinimum"] == 0
+    for field in ("category", "priority", "description"):
+        assert fields[field]["type"] == "string"
+    assert fields["description"]["maxLength"] == 5000
 
     response = operation["responses"]["422"]["content"]["application/json"]["schema"]
     models = schema["components"]["schemas"]
