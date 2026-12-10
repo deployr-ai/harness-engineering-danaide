@@ -76,3 +76,10 @@ def test_r12_rechaza_filtros_invalidos(mesa):
         mesa.listar(estado="cerrado")
     with pytest.raises(TicketInvalido):
         mesa.listar(prioridad="crítica")
+
+
+def test_r13_logs_sin_nombre_ni_contacto(mesa, caplog):
+    with caplog.at_level("INFO", logger="mesa"):
+        mesa.crear(DATOS)
+    assert caplog.records
+    assert DATOS["nombre"] not in caplog.text and DATOS["contacto"] not in caplog.text
