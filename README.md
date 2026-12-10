@@ -85,6 +85,27 @@ En el chat de Cursor, las skills se llaman con `/siguiente-fase` y `/cerrar-fase
 `python3`: cambiarlo en `.cursor/hooks.json`). Si algo no carga, revisar en Cursor el panel Customize
 (Skills, Subagents, Hooks y su Execution Log).
 
+## Kit de verificación y harness seguro (clase 4)
+
+La rama `referencia/clase-04` trae los gates en CI (trazabilidad, eval de los specs, secretos, tests
+y lint), dos hooks de harness seguro (`comandos` y `contexto`) y la plantilla del checklist de harness
+seguro. Trae solo lo de la clase 4: no pisa el `AGENTS.md` ni la constitución del grupo. El detalle,
+en `docs/kit-clase-04.md` de esa rama.
+
+Para traerlo al fork, en una rama nueva `gates` que sale de `main`:
+
+```bash
+git switch main
+git pull
+git remote add upstream https://github.com/deployr-ai/harness-engineering-danaide.git  # si no está
+git fetch upstream referencia/clase-04
+git switch -c gates
+git checkout upstream/referencia/clase-04 -- .github gates evals .cursor .cursorignore docs
+```
+
+Después, habilitar las Actions en la pestaña **Actions** del fork y abrir el PR de `gates` al `main`
+del fork. Un gate en rojo es un hallazgo, no un error del kit.
+
 ## Cómo trabajamos
 
 - `constitution.md`: los acuerdos del proyecto. Cambian poco y con acuerdo del equipo.
