@@ -12,7 +12,6 @@ Lo que ejercita criterio no viene hecho: el hook propio del grupo y el checklist
 | Hook `contexto` | `.cursor/hooks/contexto.py` | El agente no lee `.env`, claves, `secrets/` ni credenciales de herramientas |
 | Hook `spec_primero` | `.cursor/hooks/spec_primero.py` | El de la clase 3, sin cambios |
 | Ignore de Cursor | `.cursorignore` | Saca los secretos del índice |
-| Variables de ejemplo | `.env.example` | Qué variables hay, sin valores |
 | GitLab | `docs/gitlab-ci.md` | Los mismos gates en `.gitlab-ci.yml` y dónde corre cada uno en Gitflow |
 | Checklist | `docs/checklist-harness-seguro.md` | La plantilla del TFI, vacía |
 
@@ -31,7 +30,7 @@ git pull
 git remote add upstream https://github.com/deployr-ai/harness-engineering-danaide.git
 git fetch upstream referencia/clase-04
 git switch -c gates
-git checkout upstream/referencia/clase-04 -- .github gates evals .cursor/hooks.json .cursor/hooks .cursorignore .env.example docs/gitlab-ci.md docs/checklist-harness-seguro.md
+git checkout upstream/referencia/clase-04 -- .github gates evals .cursor/hooks.json .cursor/hooks .cursorignore docs/gitlab-ci.md docs/checklist-harness-seguro.md
 ```
 
 Si `upstream` ya existe, el `remote add` da un error que no hace daño.
