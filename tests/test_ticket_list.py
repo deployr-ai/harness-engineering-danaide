@@ -482,3 +482,189 @@ def test_r21_ticket_list_documents_sort_options_and_defaults() -> None:
         assert not parameter["required"]
         assert parameter["schema"]["enum"] == options
         assert parameter["schema"]["default"] == default
+
+
+@pytest.fixture
+def list_sql_queries():
+    queries = []
+
+    def record_list_queries(_connection, _cursor, statement, *_args):
+        if "FROM tickets" in statement or "FROM clients" in statement:
+            queries.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record_list_queries)
+    try:
+        yield queries
+    finally:
+        event.remove(Engine, "before_cursor_execute", record_list_queries)
+
+
+def assert_invalid_query_shape(response, invalid_fields, submitted_values) -> None:
+    assert response.status_code == 422
+    body = response.json()
+    assert set(body) == {"detail"}
+    assert len(body["detail"]) == len(invalid_fields)
+    assert {tuple(error["loc"]) for error in body["detail"]} == {
+        ("query", field) for field in invalid_fields
+    }
+    assert all(set(error) == {"type", "loc", "msg"} for error in body["detail"])
+    assert all(value not in response.text for value in submitted_values)
+
+
+@pytest.mark.parametrize(
+    ("name", "first", "second"),
+    [
+        ("client_id", "10001", "10002"),
+        ("category", "Accesos", "Aplicaciones"),
+        ("priority", "Alta", "Media"),
+        ("created_from", "2026-02-10T12:00:00Z", "2026-02-11T12:00:00Z"),
+        ("created_to", "2026-02-10T12:00:00Z", "2026-02-11T12:00:00Z"),
+        ("sort_by", "priority", "created_at"),
+        ("sort_direction", "desc", "asc"),
+        ("page", "1", "2"),
+        ("page_size", "10", "30"),
+    ],
+    ids=[
+        "client-id", "category", "priority", "created-from", "created-to",
+        "sort-by", "sort-direction", "page", "page-size",
+    ],
+)
+@pytest.mark.parametrize("same_value", [True, False], ids=["equal", "different"])
+def test_r30_ticket_list_rejects_each_repeated_parameter(
+    list_context, list_sql_queries, name, first, second, same_value
+) -> None:
+    client, _engine, headers, _tickets = list_context
+    repeated = first if same_value else second
+
+    response = client.get(
+        "/tickets", headers=headers["soporte-demo"], params=[(name, first), (name, repeated)]
+    )
+
+    assert_invalid_query_shape(response, {name}, {first, repeated})
+    assert list_sql_queries == []
+
+
+def test_r30_ticket_list_rejects_an_unknown_parameter(list_context, list_sql_queries) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get(
+        "/tickets", headers=headers["cliente-10001"], params={"unexpected": "unknown-value-marker"}
+    )
+
+    assert_invalid_query_shape(response, {"unexpected"}, {"unknown-value-marker"})
+    assert list_sql_queries == []
+
+
+def test_r30_ticket_list_reports_every_invalid_name_once(list_context, list_sql_queries) -> None:
+    client, _engine, headers, _tickets = list_context
+    unknown_name = 'unknown-"\u0000-é'
+    query = [
+        ("client_id", "10001"),
+        ("unexpected", "unknown-value-marker"),
+        ("client_id", "malformed-client-marker"),
+        (unknown_name, "another-unknown-marker"),
+        ("unexpected", "duplicate-unknown-marker"),
+        ("sort_by", "created_at"),
+        ("sort_by", "priority"),
+        ("sort_by", "another-sort-marker"),
+        ("sort_direction", "desc"),
+    ]
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=query)
+
+    assert_invalid_query_shape(
+        response, {"client_id", "unexpected", unknown_name, "sort_by"}, {value for _, value in query}
+    )
+    assert list_sql_queries == []
+
+
+def test_r30_ticket_list_checks_access_before_query_shape(auth_context, list_sql_queries) -> None:
+    client, _engine = auth_context
+    token = login_as(client, "operaciones-demo", "MDA_SEED_PASSWORD_OPERATIONS")
+    query = [("unexpected", "unknown-value-marker"), ("page", "1"), ("page", "1")]
+
+    anonymous = client.get("/tickets", params=query)
+    operations = client.get("/tickets", headers={"Authorization": f"Bearer {token}"}, params=query)
+
+    assert anonymous.status_code == 401
+    assert anonymous.json() == {"detail": {"code": "authentication_required"}}
+    assert anonymous.headers["WWW-Authenticate"] == "Bearer"
+    assert operations.status_code == 403
+    assert operations.json() == {"detail": {"code": "forbidden"}}
+    assert list_sql_queries == []
+
+
+def test_r30_ticket_list_accepts_all_allowed_parameters_once(filtered_list_context) -> None:
+    client, headers, tickets = filtered_list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers["soporte-demo"],
+        params={
+            "client_id": 10001,
+            "category": "Accesos",
+            "priority": "Alta",
+            "created_from": "2026-02-10T12:00:00Z",
+            "created_to": "2026-02-12T12:00:00Z",
+            "sort_by": "created_at",
+            "sort_direction": "asc",
+            "page": 1,
+            "page_size": 20,
+        },
+    )
+
+    assert_ticket_list(response, [tickets[0], tickets[3]])
+
+
+def test_r30_ticket_list_preserves_client_scope_with_invalid_parameter_names(
+    list_context, list_sql_queries
+) -> None:
+    client, _engine, headers, _tickets = list_context
+    query = [
+        ("client_id", "10002"),
+        ("unexpected", "unknown-value-marker"),
+        ("page", "1"),
+        ("page", "2"),
+    ]
+
+    response = client.get("/tickets", headers=headers["cliente-10001"], params=query)
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": {"code": "forbidden"}}
+    assert list_sql_queries == []
+
+
+def test_r30_ticket_list_reports_nonexistent_client_with_other_invalid_parameters(
+    list_context, list_sql_queries
+) -> None:
+    client, _engine, headers, _tickets = list_context
+    query = [
+        ("client_id", "99999"),
+        ("unexpected", "unknown-value-marker"),
+        ("page", "1"),
+        ("page", "2"),
+    ]
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=query)
+
+    assert_invalid_query_shape(
+        response, {"client_id", "unexpected", "page"}, {value for _, value in query}
+    )
+    assert len(list_sql_queries) == 1
+    assert "FROM clients" in list_sql_queries[0]
+
+
+@pytest.mark.parametrize("client_ids", [("10001", "10002"), ("10002", "10001")])
+def test_r30_ticket_list_rejects_repeated_client_id_without_checking_either_id(
+    list_context, list_sql_queries, client_ids
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers["cliente-10001"],
+        params=[("client_id", client_id) for client_id in client_ids],
+    )
+
+    assert_invalid_query_shape(response, {"client_id"}, client_ids)
+    assert list_sql_queries == []
