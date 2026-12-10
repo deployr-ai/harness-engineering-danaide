@@ -1,12 +1,13 @@
-"""Ticket creation, detail, and their shared authorization policy."""
+"""Ticket creation, detail, list, and their shared authorization policy."""
 
 from datetime import UTC, datetime
+from functools import partial
 from json import JSONDecodeError
 import logging
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_validator
@@ -153,6 +154,11 @@ class TicketResponse(BaseModel):
         )
 
 
+class TicketListResponse(BaseModel):
+    items: list[TicketResponse]
+    total: int
+
+
 async def read_ticket_creation(request: Request, _identity: TicketIdentity) -> object:
     """Parse JSON only after the ticket access check has succeeded."""
     try:
@@ -296,21 +302,55 @@ def create_ticket(
         engine.dispose()
 
 
-@router.get("", status_code=501)
-def list_tickets(_identity: TicketIdentity) -> None:
-    raise HTTPException(status_code=501, detail={"code": "tickets_not_implemented"})
-
-
-def _decimal_ticket_id(value: str) -> str:
+def _decimal_id(value: str, *, label: str) -> str:
     if not re.fullmatch(r"[0-9]+", value):
-        raise ValueError("Ticket ID must use decimal digits")
+        raise ValueError(f"{label} must use decimal digits")
     return value.lstrip("0") or "0"
+
+
+_TICKET_WITH_CATEGORY = select(Ticket.__table__, Category.name.label("category")).join(
+    Category, Category.id == Ticket.category_id
+)
 
 
 def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> Select:
     if identity.role == "client":
         return statement.where(Ticket.client_id == identity.client_id)
     return statement
+
+
+@router.get(
+    "",
+    responses={422: {"model": TicketCreationValidationError, "description": "Invalid client filter."}},
+)
+def list_tickets(
+    identity: TicketIdentity,
+    client_id: Annotated[
+        int | None,
+        Query(gt=0, description="Positive client ID written with decimal digits."),
+        BeforeValidator(partial(_decimal_id, label="Client ID")),
+    ] = None,
+) -> TicketListResponse:
+    if identity.role == "client" and client_id is not None and client_id != identity.client_id:
+        raise HTTPException(status_code=403, detail={"code": _FORBIDDEN})
+
+    statement = _scope_ticket_query(_TICKET_WITH_CATEGORY, identity)
+    if identity.role == "support" and client_id is not None:
+        if client_id > _MAX_BIGINT:
+            return TicketListResponse(items=[], total=0)
+        statement = statement.where(Ticket.client_id == client_id)
+
+    engine = create_engine(get_database_url(), hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            items = [
+                TicketResponse.from_row(row, category=row.category)
+                for row in connection.execute(statement)
+            ]
+    finally:
+        engine.dispose()
+
+    return TicketListResponse(items=items, total=len(items))
 
 
 @router.get(
@@ -328,14 +368,10 @@ def get_ticket(
     id: Annotated[
         int,
         Path(gt=0, le=_MAX_BIGINT, description="Positive ticket ID written with decimal digits."),
-        BeforeValidator(_decimal_ticket_id),
+        BeforeValidator(partial(_decimal_id, label="Ticket ID")),
     ],
 ) -> TicketResponse:
-    statement = (
-        select(Ticket.__table__, Category.name.label("category"))
-        .join(Category, Category.id == Ticket.category_id)
-        .where(Ticket.id == id)
-    )
+    statement = _TICKET_WITH_CATEGORY.where(Ticket.id == id)
     engine = create_engine(get_database_url(), hide_parameters=True)
     try:
         with engine.connect() as connection:

@@ -336,12 +336,13 @@ def test_ticket_routes_allow_client_and_support_to_reach_handlers(
         assert len(ticket_rows(engine)) == len(before) + 1
         return
 
+    assert response.status_code == 200
     if path == "/tickets/{id}":
-        assert response.status_code == 200
         assert response.json()["id"] == ticket_id
     else:
-        assert response.status_code == 501
-        assert response.json() == {"detail": {"code": "tickets_not_implemented"}}
+        body = response.json()
+        assert [ticket["id"] for ticket in body["items"]] == [ticket_id]
+        assert body["total"] == 1
     assert ticket_rows(engine) == before
 
 
