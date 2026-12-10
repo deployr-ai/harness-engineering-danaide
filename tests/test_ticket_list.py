@@ -28,7 +28,7 @@ def list_context(
     for client_id, category, priority in (
         (10001, "Accesos", "Alta"),
         (10002, "Conectividad", "Urgente"),
-        (10001, "Aplicaciones", "Baja"),
+        (10001, "Aplicaciones", "Media"),
     ):
         created = client.post(
             "/tickets",
@@ -354,3 +354,131 @@ def test_ticket_list_documents_response_and_optional_client_filter() -> None:
     properties = schema["components"]["schemas"][response_ref.rsplit("/", 1)[-1]]["properties"]
     assert properties["items"]["items"] == {"$ref": "#/components/schemas/TicketResponse"}
     assert properties["total"]["type"] == "integer"
+
+
+@pytest.mark.parametrize(
+    ("sort_by", "sort_direction", "matches"),
+    [
+        ("created_at", "asc", [4, 0, 1, 6, 7, 8, 2, 3, 5]),
+        ("created_at", "desc", [5, 2, 3, 1, 6, 7, 8, 0, 4]),
+        ("priority", "asc", [7, 2, 0, 3, 4, 5, 6, 8, 1]),
+        ("priority", "desc", [1, 0, 3, 4, 5, 6, 8, 2, 7]),
+    ],
+)
+def test_r21_ticket_list_applies_requested_order_and_ascending_id_tiebreaker(
+    filtered_list_context, sort_by, sort_direction, matches
+) -> None:
+    client, headers, tickets = filtered_list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers["soporte-demo"],
+        params={"sort_by": sort_by, "sort_direction": sort_direction},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"items": [tickets[index] for index in matches], "total": len(matches)}
+
+
+def test_r21_ticket_list_sorts_only_matching_authorized_rows(filtered_list_context) -> None:
+    client, headers, tickets = filtered_list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers["cliente-10001"],
+        params={
+            "category": "Accesos",
+            "created_from": "2026-02-10T12:00:00Z",
+            "created_to": "2026-02-12T12:00:00Z",
+            "sort_by": "priority",
+            "sort_direction": "asc",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"items": [tickets[7], tickets[0], tickets[3]], "total": 3}
+
+
+@pytest.mark.parametrize(
+    ("params", "matches"),
+    [
+        ({}, [5, 2, 3, 1, 6, 7, 8, 0, 4]),
+        ({"sort_by": "priority"}, [1, 0, 3, 4, 5, 6, 8, 2, 7]),
+        ({"sort_direction": "asc"}, [4, 0, 1, 6, 7, 8, 2, 3, 5]),
+    ],
+)
+def test_r22_ticket_list_defaults_each_omitted_sort_parameter(
+    filtered_list_context, params, matches
+) -> None:
+    client, headers, tickets = filtered_list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert response.status_code == 200
+    assert response.json() == {"items": [tickets[index] for index in matches], "total": len(matches)}
+
+
+@pytest.mark.parametrize(
+    ("params", "invalid_fields"),
+    [
+        ({"sort_by": "description"}, {"sort_by"}),
+        ({"sort_direction": "ASC"}, {"sort_direction"}),
+        ({"sort_by": ""}, {"sort_by"}),
+        ({"sort_direction": ""}, {"sort_direction"}),
+        (
+            {"sort_by": "field-marker", "sort_direction": "direction-marker", "category": "catalog-marker"},
+            {"sort_by", "sort_direction", "category"},
+        ),
+    ],
+)
+def test_r23_ticket_list_rejects_invalid_sort_without_echoing_values(
+    list_context, params, invalid_fields
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert set(body) == {"detail"}
+    assert {tuple(error["loc"]) for error in body["detail"]} == {
+        ("query", field) for field in invalid_fields
+    }
+    assert all(set(error) == {"type", "loc", "msg"} for error in body["detail"])
+    assert all(value not in response.text for value in params.values() if value)
+
+
+def test_ticket_list_authenticates_and_authorizes_before_validating_sort(auth_context) -> None:
+    client, _engine = auth_context
+    ops_token = login_as(client, "operaciones-demo", "MDA_SEED_PASSWORD_OPERATIONS")
+    client_token = login_as(client, "cliente-10001", "MDA_SEED_PASSWORD_CLIENT_10001")
+    params = {"sort_by": "field-marker", "sort_direction": "direction-marker"}
+
+    unauthenticated = client.get("/tickets", params=params)
+    forbidden = client.get(
+        "/tickets", headers={"Authorization": f"Bearer {ops_token}"}, params=params
+    )
+    foreign_client = client.get(
+        "/tickets",
+        headers={"Authorization": f"Bearer {client_token}"},
+        params={**params, "client_id": 10002},
+    )
+
+    assert unauthenticated.status_code == 401
+    assert forbidden.status_code == 403
+    assert foreign_client.status_code == 403
+
+
+def test_r21_ticket_list_documents_sort_options_and_defaults() -> None:
+    operation = app.openapi()["paths"]["/tickets"]["get"]
+    parameters = {parameter["name"]: parameter for parameter in operation["parameters"]}
+
+    for name, options, default in (
+        ("sort_by", ["created_at", "priority"], "created_at"),
+        ("sort_direction", ["asc", "desc"], "desc"),
+    ):
+        parameter = parameters[name]
+        assert parameter["in"] == "query"
+        assert not parameter["required"]
+        assert parameter["schema"]["enum"] == options
+        assert parameter["schema"]["default"] == default
