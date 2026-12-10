@@ -219,6 +219,12 @@ def _validate_ticket_creation(
     raise RequestValidationError(errors)
 
 
+def _client_exists(connection: Connection, client_id: int) -> bool:
+    if client_id > _MAX_BIGINT:
+        return False
+    return connection.scalar(select(Client.id).where(Client.id == client_id)) is not None
+
+
 def _validate_ticket_references(
     connection: Connection,
     identity: AuthenticatedIdentity,
@@ -229,11 +235,7 @@ def _validate_ticket_references(
 ) -> tuple[int | None, list[dict[str, object]]]:
     # Only support can check arbitrary client IDs.
     support_client_id = client_id if identity.role == "support" else None
-    client_exists = False
-    if support_client_id is not None and support_client_id <= _MAX_BIGINT:
-        client_exists = connection.scalar(
-            select(Client.id).where(Client.id == support_client_id)
-        ) is not None
+    client_is_unknown = support_client_id is not None and not _client_exists(connection, support_client_id)
 
     category_id = None
     if category in CATEGORY_NAMES:
@@ -244,7 +246,7 @@ def _validate_ticket_references(
             category_id = stored_category.id
 
     invalid_fields: dict[str, str] = {}
-    if support_client_id is not None and not client_exists:
+    if client_is_unknown:
         invalid_fields["client_id"] = "Client does not exist"
     if category is not None and category_id is None:
         invalid_fields["category"] = "Category is not available in the initial catalog"
@@ -308,6 +310,14 @@ def _decimal_id(value: str, *, label: str) -> str:
     return value.lstrip("0") or "0"
 
 
+def _decimal_client_filter_id(value: str) -> int:
+    digits = _decimal_id(value, label="Client ID")
+    # An ID with more digits than bigint cannot match any stored client.
+    if len(digits) > len(str(_MAX_BIGINT)):
+        return _MAX_BIGINT + 1
+    return int(digits)
+
+
 _TICKET_WITH_CATEGORY = select(Ticket.__table__, Category.name.label("category")).join(
     Category, Category.id == Ticket.category_id
 )
@@ -328,21 +338,28 @@ def list_tickets(
     client_id: Annotated[
         int | None,
         Query(gt=0, description="Positive client ID written with decimal digits."),
-        BeforeValidator(partial(_decimal_id, label="Client ID")),
+        BeforeValidator(_decimal_client_filter_id),
     ] = None,
 ) -> TicketListResponse:
     if identity.role == "client" and client_id is not None and client_id != identity.client_id:
         raise HTTPException(status_code=403, detail={"code": _FORBIDDEN})
 
     statement = _scope_ticket_query(_TICKET_WITH_CATEGORY, identity)
-    if identity.role == "support" and client_id is not None:
-        if client_id > _MAX_BIGINT:
-            return TicketListResponse(items=[], total=0)
-        statement = statement.where(Ticket.client_id == client_id)
-
     engine = create_engine(get_database_url(), hide_parameters=True)
     try:
         with engine.connect() as connection:
+            if identity.role == "support" and client_id is not None:
+                if not _client_exists(connection, client_id):
+                    raise RequestValidationError(
+                        [
+                            {
+                                "type": "value_error",
+                                "loc": ("query", "client_id"),
+                                "msg": "Client does not exist",
+                            }
+                        ]
+                    )
+                statement = statement.where(Ticket.client_id == client_id)
             items = [
                 TicketResponse.from_row(row, category=row.category)
                 for row in connection.execute(statement)

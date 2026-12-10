@@ -5,6 +5,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from app.main import app
+from app.models import Client
 
 
 @pytest.fixture
@@ -94,9 +95,9 @@ def test_r20_ticket_list_filters_by_allowed_client_id(list_context, username: st
     assert_ticket_list(response, [ticket for ticket in tickets if ticket["client_id"] == client_id])
 
 
-@pytest.mark.parametrize("client_id", [10002, 2**63])
+@pytest.mark.parametrize("client_id", [10002, 99999, 2**63, pytest.param("9" * 5000, id="oversized-decimal")])
 def test_r20_ticket_list_denies_foreign_client_without_querying_tickets_or_clients(
-    list_context, client_id: int
+    list_context, client_id: int | str
 ) -> None:
     client, _engine, headers, _tickets = list_context
     queries = []
@@ -118,7 +119,10 @@ def test_r20_ticket_list_denies_foreign_client_without_querying_tickets_or_clien
     assert queries == []
 
 
-def test_ticket_list_support_filter_above_bigint_returns_empty_without_querying_tickets(list_context) -> None:
+@pytest.mark.parametrize("client_id", [99999, 2**63, pytest.param("9" * 5000, id="oversized-decimal")])
+def test_r29_ticket_list_support_rejects_unknown_client_without_querying_tickets(
+    list_context, client_id: int | str
+) -> None:
     client, _engine, headers, _tickets = list_context
     ticket_queries = []
 
@@ -129,13 +133,30 @@ def test_ticket_list_support_filter_above_bigint_returns_empty_without_querying_
     event.listen(Engine, "before_cursor_execute", record_ticket_queries)
     try:
         response = client.get(
-            "/tickets", headers=headers["soporte-demo"], params={"client_id": 2**63}
+            "/tickets", headers=headers["soporte-demo"], params={"client_id": client_id}
         )
     finally:
         event.remove(Engine, "before_cursor_execute", record_ticket_queries)
 
-    assert_ticket_list(response, [])
+    assert response.status_code == 422
+    body = response.json()
+    assert set(body) == {"detail"}
+    (error,) = body["detail"]
+    assert error["loc"] == ["query", "client_id"]
+    assert set(error) == {"type", "loc", "msg"}
+    assert str(client_id) not in response.text
     assert ticket_queries == []
+
+
+def test_r29_ticket_list_support_accepts_existing_client_without_tickets(list_context) -> None:
+    client, engine, headers, _tickets = list_context
+    client_id = 2**63 - 1
+    with engine.begin() as connection:
+        connection.execute(Client.__table__.insert().values(id=client_id))
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params={"client_id": client_id})
+
+    assert_ticket_list(response, [])
 
 
 @pytest.mark.parametrize("client_id", ["", "0", "-1", "10001.0", "invalid"])
