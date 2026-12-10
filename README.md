@@ -100,7 +100,7 @@ git pull
 git remote add upstream https://github.com/deployr-ai/harness-engineering-danaide.git  # si no está
 git fetch upstream referencia/clase-04
 git switch -c gates
-git checkout upstream/referencia/clase-04 -- .github gates evals .cursor/hooks.json .cursor/hooks .cursorignore docs/gitlab-ci.md docs/checklist-harness-seguro.md docs/kit-clase-04.md
+git checkout upstream/referencia/clase-04 -- .github gates evals .cursor .cursorignore docs
 ```
 
 Después, habilitar las Actions en la pestaña **Actions** del fork y abrir el PR de `gates` al `main`
