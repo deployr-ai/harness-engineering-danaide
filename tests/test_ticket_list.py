@@ -377,7 +377,9 @@ def test_r21_ticket_list_applies_requested_order_and_ascending_id_tiebreaker(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"items": [tickets[index] for index in matches], "total": len(matches)}
+    body = response.json()
+    assert body["items"] == [tickets[index] for index in matches]
+    assert body["total"] == len(matches)
 
 
 def test_r21_ticket_list_sorts_only_matching_authorized_rows(filtered_list_context) -> None:
@@ -396,7 +398,9 @@ def test_r21_ticket_list_sorts_only_matching_authorized_rows(filtered_list_conte
     )
 
     assert response.status_code == 200
-    assert response.json() == {"items": [tickets[7], tickets[0], tickets[3]], "total": 3}
+    body = response.json()
+    assert body["items"] == [tickets[7], tickets[0], tickets[3]]
+    assert body["total"] == 3
 
 
 @pytest.mark.parametrize(
@@ -415,7 +419,9 @@ def test_r22_ticket_list_defaults_each_omitted_sort_parameter(
     response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
 
     assert response.status_code == 200
-    assert response.json() == {"items": [tickets[index] for index in matches], "total": len(matches)}
+    body = response.json()
+    assert body["items"] == [tickets[index] for index in matches]
+    assert body["total"] == len(matches)
 
 
 @pytest.mark.parametrize(
@@ -668,3 +674,160 @@ def test_r30_ticket_list_rejects_repeated_client_id_without_checking_either_id(
 
     assert_invalid_query_shape(response, {"client_id"}, client_ids)
     assert list_sql_queries == []
+
+
+@pytest.mark.parametrize(
+    ("params", "page", "page_size"),
+    [
+        ({}, 1, 20),
+        ({"page": "2"}, 2, 20),
+        ({"page_size": "7"}, 1, 7),
+    ],
+)
+def test_r24_ticket_list_defaults_each_omitted_pagination_parameter(
+    list_context, params, page, page_size
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["page"] == page
+    assert body["page_size"] == page_size
+
+
+@pytest.mark.parametrize(
+    ("params", "page", "page_size"),
+    [
+        ({"page": "1", "page_size": "1"}, 1, 1),
+        ({"page": "0002", "page_size": "0100"}, 2, 100),
+        ({"page": "9223372036854775808", "page_size": "20"}, 9223372036854775808, 20),
+    ],
+)
+def test_r26_ticket_list_accepts_decimal_integers_and_size_limits(
+    list_context, params, page, page_size
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["page"] == page
+    assert body["page_size"] == page_size
+
+
+@pytest.mark.parametrize(
+    ("params", "invalid_fields"),
+    [
+        ({"page": "0"}, {"page"}),
+        ({"page": "-1"}, {"page"}),
+        ({"page": "1.0"}, {"page"}),
+        ({"page": "1e2"}, {"page"}),
+        ({"page": "page-marker"}, {"page"}),
+        ({"page": ""}, {"page"}),
+        ({"page_size": "0"}, {"page_size"}),
+        ({"page_size": "-1"}, {"page_size"}),
+        ({"page_size": "101"}, {"page_size"}),
+        ({"page_size": "2.0"}, {"page_size"}),
+        ({"page_size": "size-marker"}, {"page_size"}),
+        ({"page": "page-marker", "page_size": "size-marker"}, {"page", "page_size"}),
+    ],
+)
+def test_r26_ticket_list_rejects_invalid_pagination(
+    list_context, list_sql_queries, params, invalid_fields
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert_invalid_query_shape(
+        response, invalid_fields, {value for value in params.values() if "marker" in value}
+    )
+    assert list_sql_queries == []
+
+
+def test_r26_ticket_list_validates_access_before_pagination(auth_context, list_sql_queries) -> None:
+    client, _engine = auth_context
+    ops_token = login_as(client, "operaciones-demo", "MDA_SEED_PASSWORD_OPERATIONS")
+    client_token = login_as(client, "cliente-10001", "MDA_SEED_PASSWORD_CLIENT_10001")
+    params = {"page": "page-marker", "page_size": "size-marker"}
+
+    anonymous = client.get("/tickets", params=params)
+    operations = client.get(
+        "/tickets", headers={"Authorization": f"Bearer {ops_token}"}, params=params
+    )
+    foreign_client = client.get(
+        "/tickets",
+        headers={"Authorization": f"Bearer {client_token}"},
+        params={**params, "client_id": "10002"},
+    )
+
+    assert anonymous.status_code == 401
+    for response in (operations, foreign_client):
+        assert response.status_code == 403
+        assert response.json() == {"detail": {"code": "forbidden"}}
+    assert list_sql_queries == []
+
+
+@pytest.mark.parametrize("unknown_client", [False, True], ids=["unfiltered", "unknown-client"])
+def test_r23_r26_ticket_list_reports_invalid_filters_order_and_pagination_together(
+    list_context, list_sql_queries, unknown_client
+) -> None:
+    client, _engine, headers, _tickets = list_context
+    params = {
+        "category": "catalog-marker",
+        "sort_by": "field-marker",
+        "page": "page-marker",
+        "page_size": "size-marker",
+    }
+    if unknown_client:
+        params["client_id"] = "99999"
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert_invalid_query_shape(response, set(params), set(params.values()))
+    if unknown_client:
+        assert len(list_sql_queries) == 1
+        assert "FROM clients" in list_sql_queries[0]
+    else:
+        assert list_sql_queries == []
+
+
+def test_r26_ticket_list_reports_invalid_pagination_and_nonexistent_client(
+    list_context, list_sql_queries
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers["soporte-demo"],
+        params={"client_id": "99999", "page": "page-marker"},
+    )
+
+    assert_invalid_query_shape(response, {"client_id", "page"}, {"99999", "page-marker"})
+    assert len(list_sql_queries) == 1
+    assert "FROM clients" in list_sql_queries[0]
+
+
+def test_r24_r26_ticket_list_documents_pagination_contract() -> None:
+    schema = app.openapi()
+    operation = schema["paths"]["/tickets"]["get"]
+    parameters = {parameter["name"]: parameter for parameter in operation["parameters"]}
+
+    for field, default in (("page", 1), ("page_size", 20)):
+        parameter = parameters[field]
+        assert parameter["in"] == "query"
+        assert not parameter["required"]
+        assert parameter["schema"]["type"] == "integer"
+        assert parameter["schema"]["minimum"] == 1
+        assert parameter["schema"]["default"] == default
+    assert "maximum" not in parameters["page"]["schema"]
+    assert parameters["page_size"]["schema"]["maximum"] == 100
+
+    response_ref = operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+    response_schema = schema["components"]["schemas"][response_ref.rsplit("/", 1)[-1]]
+    for field in ("page", "page_size"):
+        assert field in response_schema["required"]
+        assert response_schema["properties"][field]["type"] == "integer"
