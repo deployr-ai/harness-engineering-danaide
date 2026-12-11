@@ -163,8 +163,14 @@ class TicketResponse(BaseModel):
         )
 
 
+TicketPage = Annotated[int, Field(ge=1)]
+TicketPageSize = Annotated[int, Field(ge=1, le=100)]
+
+
 class TicketListResponse(BaseModel):
     items: list[TicketResponse]
+    page: TicketPage
+    page_size: TicketPageSize
     total: int
 
 
@@ -313,14 +319,23 @@ def create_ticket(
         engine.dispose()
 
 
-def _decimal_id(value: str, *, label: str) -> str:
+def _decimal_digits(value: str, *, label: str) -> str:
     if not re.fullmatch(r"[0-9]+", value):
         raise ValueError(f"{label} must use decimal digits")
     return value.lstrip("0") or "0"
 
 
+class TicketListPagination(BaseModel):
+    page: Annotated[
+        TicketPage, BeforeValidator(partial(_decimal_digits, label="Page"))
+    ] = Field(default=1, description="Page number written with decimal digits.")
+    page_size: Annotated[
+        TicketPageSize, BeforeValidator(partial(_decimal_digits, label="Page size"))
+    ] = Field(default=20, description="Page size written with decimal digits.")
+
+
 def _decimal_client_filter_id(value: str) -> int:
-    digits = _decimal_id(value, label="Client ID")
+    digits = _decimal_digits(value, label="Client ID")
     # An ID with more digits than bigint cannot match any stored client.
     if len(digits) > len(str(_MAX_BIGINT)):
         return _MAX_BIGINT + 1
@@ -349,10 +364,8 @@ _TICKET_LIST_QUERY_PARAMETERS = frozenset(
         "created_to",
         "sort_by",
         "sort_direction",
-        "page",
-        "page_size",
     }
-)
+) | TicketListPagination.model_fields.keys()
 
 
 def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> Select:
@@ -417,6 +430,23 @@ def _validate_ticket_list_query_parameters(request: Request, identity: TicketIde
     raise RequestValidationError(errors)
 
 
+def _parse_ticket_list_pagination(
+    request: Request,
+) -> tuple[TicketListPagination | None, list[dict[str, object]]]:
+    values = {
+        field: value
+        for field, value in request.query_params.items()
+        if field in TicketListPagination.model_fields
+    }
+    try:
+        return TicketListPagination.model_validate(values), []
+    except ValidationError as error:
+        return None, [
+            {**item, "loc": ("query", *item["loc"])}
+            for item in error.errors(include_input=False, include_context=False, include_url=False)
+        ]
+
+
 def _apply_ticket_filters_and_order(
     statement: Select,
     *,
@@ -426,7 +456,7 @@ def _apply_ticket_filters_and_order(
     created_to: str | None,
     sort_by: str,
     sort_direction: str,
-) -> Select:
+) -> tuple[Select | None, list[dict[str, object]]]:
     errors = []
     for field, value, catalog, column in (
         ("category", category, CATEGORY_NAMES, Category.name),
@@ -460,7 +490,7 @@ def _apply_ticket_filters_and_order(
     if sort_direction not in _TICKET_SORT_DIRECTIONS:
         errors.append(_query_field_error("sort_direction", "Sort direction must be asc or desc"))
     if errors:
-        raise RequestValidationError(errors)
+        return None, errors
 
     if lower is not None:
         statement = statement.where(Ticket.created_at >= lower)
@@ -469,15 +499,22 @@ def _apply_ticket_filters_and_order(
 
     column = _TICKET_SORT_COLUMNS[sort_by]
     primary_order = column.asc() if sort_direction == "asc" else column.desc()
-    return statement.order_by(primary_order, Ticket.id.asc())
+    return statement.order_by(primary_order, Ticket.id.asc()), []
 
 
 @router.get(
     "",
     dependencies=[Depends(_validate_ticket_list_query_parameters)],
     responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket query parameters."}},
+    openapi_extra={
+        "parameters": [
+            {"name": name, "in": "query", "required": False, "schema": schema}
+            for name, schema in TicketListPagination.model_json_schema()["properties"].items()
+        ],
+    },
 )
 def list_tickets(
+    request: Request,
     identity: TicketIdentity,
     client_id: Annotated[
         int | None,
@@ -512,12 +549,11 @@ def list_tickets(
     engine = create_engine(get_database_url(), hide_parameters=True)
     try:
         with engine.connect() as connection:
+            client_error = None
             if identity.role == "support" and client_id is not None:
                 client_error = _list_client_reference_error(connection, client_id)
-                if client_error is not None:
-                    raise RequestValidationError([client_error])
                 statement = statement.where(Ticket.client_id == client_id)
-            statement = _apply_ticket_filters_and_order(
+            statement, filter_errors = _apply_ticket_filters_and_order(
                 statement,
                 category=category,
                 priority=priority,
@@ -526,6 +562,13 @@ def list_tickets(
                 sort_by=sort_by,
                 sort_direction=sort_direction,
             )
+            pagination, pagination_errors = _parse_ticket_list_pagination(request)
+            errors = [*filter_errors, *pagination_errors]
+            if client_error is not None:
+                errors.insert(0, client_error)
+            if errors:
+                raise RequestValidationError(errors)
+            assert statement is not None and pagination is not None
             items = [
                 TicketResponse.from_row(row, category=row.category)
                 for row in connection.execute(statement)
@@ -533,7 +576,12 @@ def list_tickets(
     finally:
         engine.dispose()
 
-    return TicketListResponse(items=items, total=len(items))
+    return TicketListResponse(
+        items=items,
+        page=pagination.page,
+        page_size=pagination.page_size,
+        total=len(items),
+    )
 
 
 @router.get(
@@ -551,7 +599,7 @@ def get_ticket(
     id: Annotated[
         int,
         Path(gt=0, le=_MAX_BIGINT, description="Positive ticket ID written with decimal digits."),
-        BeforeValidator(partial(_decimal_id, label="Ticket ID")),
+        BeforeValidator(partial(_decimal_digits, label="Ticket ID")),
     ],
 ) -> TicketResponse:
     statement = _TICKET_WITH_CATEGORY.where(Ticket.id == id)
