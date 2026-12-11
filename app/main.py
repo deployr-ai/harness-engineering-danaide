@@ -1,0 +1,130 @@
+import time
+from contextlib import asynccontextmanager
+
+import jwt
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import TOKEN_HORAS, TOKEN_SECRETO
+from app.db import engine
+from app.errores import validacion
+from app.modelos import Base, Ticket, Usuario
+from app.semilla import cargar, hasher
+
+
+@asynccontextmanager
+async def lifespan(_aplicacion: FastAPI):
+    Base.metadata.create_all(engine)
+    cargar()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+app.add_exception_handler(RequestValidationError, validacion)
+
+
+class Credenciales(BaseModel):
+    usuario: str
+    contrasena: str
+
+
+class TicketNuevo(BaseModel):
+    titulo: str
+    cliente: str
+    descripcion: str
+    prioridad: str
+    categoria: str
+
+
+def exigir_agente(authorization: str | None = Header(default=None)):
+    esquema, _, token = (authorization or "").partition(" ")
+    if esquema != "Bearer" or not token:
+        raise HTTPException(status_code=401, detail="token_invalido")
+    try:
+        datos = jwt.decode(
+            token,
+            TOKEN_SECRETO,
+            algorithms=["HS256"],
+            options={"require": ["exp"]},
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="token_invalido")
+    if datos.get("rol") != "agente":
+        raise HTTPException(status_code=403, detail="rol_no_autorizado")
+    return datos
+
+
+def a_dict(ticket: Ticket):
+    return {
+        "id": ticket.id,
+        "titulo": ticket.titulo,
+        "cliente": ticket.cliente,
+        "descripcion": ticket.descripcion,
+        "prioridad": ticket.prioridad,
+        "categoria": ticket.categoria,
+        "estado": ticket.estado,
+        "nivel": ticket.nivel,
+    }
+
+
+@app.get("/", include_in_schema=False)
+def raiz():
+    return RedirectResponse(url="/docs")
+
+
+@app.post("/sesion")
+def iniciar_sesion(cuerpo: Credenciales):
+    with Session(engine) as sesion:
+        usuario = sesion.scalar(select(Usuario).where(Usuario.usuario == cuerpo.usuario))
+        if usuario is None or not hasher.verify(cuerpo.contrasena, usuario.hash_contrasena):
+            raise HTTPException(status_code=401, detail="credenciales_invalidas")
+        ahora = int(time.time())
+        token = jwt.encode(
+            {
+                "sub": usuario.usuario,
+                "rol": usuario.rol,
+                "iat": ahora,
+                "exp": ahora + TOKEN_HORAS * 3600,
+            },
+            TOKEN_SECRETO,
+            algorithm="HS256",
+        )
+    return {"token": token, "tipo": "bearer"}
+
+
+@app.post("/tickets", status_code=201)
+def crear_ticket(cuerpo: TicketNuevo, _agente=Depends(exigir_agente)):
+    with Session(engine) as sesion:
+        ticket = Ticket(
+            titulo=cuerpo.titulo,
+            cliente=cuerpo.cliente,
+            descripcion=cuerpo.descripcion,
+            prioridad=cuerpo.prioridad,
+            categoria=cuerpo.categoria,
+            estado="abierto",
+            nivel=1,
+        )
+        sesion.add(ticket)
+        sesion.commit()
+        sesion.refresh(ticket)
+        return a_dict(ticket)
+
+
+@app.get("/tickets/{id}")
+def consultar_ticket(id: int, _agente=Depends(exigir_agente)):
+    with Session(engine) as sesion:
+        ticket = sesion.get(Ticket, id)
+        if ticket is None:
+            raise HTTPException(status_code=404, detail="identificador_inexistente")
+        return a_dict(ticket)
+
+
+@app.get("/tickets")
+def listar_tickets(_agente=Depends(exigir_agente)):
+    with Session(engine) as sesion:
+        tickets = sesion.scalars(select(Ticket).order_by(Ticket.id)).all()
+        return [a_dict(ticket) for ticket in tickets]
