@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 from auth_helpers import login_as, ticket_rows
 from fastapi.testclient import TestClient
@@ -5,7 +7,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from app.main import app
-from app.models import Client
+from app.models import Client, Ticket
 
 
 @pytest.fixture
@@ -181,6 +183,161 @@ def test_ticket_list_authenticates_and_authorizes_before_validating_client_id(au
 
     assert unauthenticated.status_code == 401
     assert forbidden.status_code == 403
+
+
+@pytest.fixture
+def filtered_list_context(list_context, valid_ticket_payload):
+    client, engine, headers, tickets = list_context
+    for client_id, category, priority in (
+        (10001, "Accesos", "Alta"),
+        (10001, "Accesos", "Alta"),
+        (10001, "Accesos", "Alta"),
+        (10002, "Accesos", "Alta"),
+        (10001, "Accesos", "Baja"),
+        (10001, "Equipamiento", "Alta"),
+    ):
+        created = client.post(
+            "/tickets",
+            headers=headers[f"cliente-{client_id}"],
+            json={
+                **valid_ticket_payload,
+                "client_id": client_id,
+                "category": category,
+                "priority": priority,
+            },
+        )
+        assert created.status_code == 201
+        tickets.append(created.json())
+
+    with engine.begin() as connection:
+        for ticket, day in zip(tickets, [10, 11, 12, 12, 9, 13, 11, 11, 11], strict=True):
+            created_at = f"2026-02-{day:02d}T12:00:00Z"
+            connection.execute(
+                Ticket.__table__.update()
+                .where(Ticket.id == ticket["id"])
+                .values(created_at=datetime.fromisoformat(created_at))
+            )
+            ticket["created_at"] = created_at
+    return client, headers, tickets
+
+
+@pytest.mark.parametrize(
+    ("params", "matches"),
+    [
+        ({"category": "Accesos"}, [0, 3, 4, 5, 6, 7]),
+        ({"priority": "Alta"}, [0, 3, 4, 5, 6, 8]),
+        ({"created_from": "2026-02-10T07:00:00-05:00"}, [0, 1, 2, 3, 5, 6, 7, 8]),
+        ({"created_to": "2026-02-12T15:00:00+03:00"}, [0, 1, 2, 3, 4, 6, 7, 8]),
+        (
+            {"created_from": "2026-02-11T15:00:00+03:00", "created_to": "2026-02-11T07:00:00-05:00"},
+            [1, 6, 7, 8],
+        ),
+        ({"created_to": "2026-02-09T11:59:59.999999Z"}, []),
+    ],
+)
+def test_r19_ticket_list_applies_individual_filters_and_inclusive_instants(
+    filtered_list_context, params, matches
+) -> None:
+    client, headers, tickets = filtered_list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert_ticket_list(response, [tickets[index] for index in matches])
+
+
+@pytest.mark.parametrize(
+    ("username", "client_filter", "matches"),
+    [
+        ("cliente-10001", {}, [0, 3]),
+        ("soporte-demo", {}, [0, 3, 6]),
+        ("soporte-demo", {"client_id": 10002}, [6]),
+    ],
+)
+def test_r19_ticket_list_combines_filters_with_authorized_client_scope(
+    filtered_list_context, username, client_filter, matches
+) -> None:
+    client, headers, tickets = filtered_list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers[username],
+        params={
+            **client_filter,
+            "category": "Accesos",
+            "priority": "Alta",
+            "created_from": "2026-02-10T14:00:00+02:00",
+            "created_to": "2026-02-12T08:00:00-04:00",
+        },
+    )
+
+    assert_ticket_list(response, [tickets[index] for index in matches])
+
+
+@pytest.mark.parametrize(
+    ("params", "invalid_fields"),
+    [
+        ({"category": "accesos"}, {"category"}),
+        ({"category": "Accesos "}, {"category"}),
+        ({"priority": "alta"}, {"priority"}),
+        ({"priority": " Alta"}, {"priority"}),
+        ({"category": "catalog-marker", "priority": "priority-marker"}, {"category", "priority"}),
+        ({"created_from": "date-marker"}, {"created_from"}),
+        ({"created_to": "2026-02-30T12:00:00Z"}, {"created_to"}),
+        ({"created_from": "2026-02-11T12:00:00"}, {"created_from"}),
+        ({"created_to": "2026-02-11"}, {"created_to"}),
+        ({"created_to": "1770811200"}, {"created_to"}),
+        ({"created_from": "2026-02-11T12:00:00+00:60"}, {"created_from"}),
+        ({"created_to": "2026-02-11T12:00:00.1234567Z"}, {"created_to"}),
+        (
+            {"created_from": "2026-02-11T12:00:00-03:00", "created_to": "2026-02-11T13:00:00Z"},
+            {"created_from", "created_to"},
+        ),
+    ],
+)
+def test_r23_ticket_list_rejects_invalid_filters_without_echoing_values(
+    list_context, params, invalid_fields
+) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get("/tickets", headers=headers["soporte-demo"], params=params)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert set(body) == {"detail"}
+    assert {tuple(error["loc"]) for error in body["detail"]} == {
+        ("query", field) for field in invalid_fields
+    }
+    assert all(set(error) == {"type", "loc", "msg"} for error in body["detail"])
+    assert all(value not in response.text for value in params.values())
+
+
+def test_r20_ticket_list_denies_foreign_client_before_other_filter_validation(list_context) -> None:
+    client, _engine, headers, _tickets = list_context
+
+    response = client.get(
+        "/tickets",
+        headers=headers["cliente-10001"],
+        params={"client_id": 99999, "category": "catalog-marker", "created_from": "date-marker"},
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": {"code": "forbidden"}}
+
+
+def test_r19_ticket_list_documents_optional_filters() -> None:
+    operation = app.openapi()["paths"]["/tickets"]["get"]
+    parameters = {parameter["name"]: parameter for parameter in operation["parameters"]}
+
+    for name in ("category", "priority", "created_from", "created_to"):
+        assert parameters[name]["in"] == "query"
+        assert not parameters[name]["required"]
+
+    for name in ("created_from", "created_to"):
+        description = parameters[name]["description"]
+        assert "YYYY-MM-DD" in description
+        assert "HH:MM" in description
+        assert "A time zone is required" in description
+        assert "up to six fractional digits" in description
 
 
 def test_ticket_list_documents_response_and_optional_client_filter() -> None:

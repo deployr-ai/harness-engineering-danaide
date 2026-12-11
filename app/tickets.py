@@ -29,6 +29,14 @@ _TICKET_NOT_FOUND = "ticket_not_found"
 _TICKET_CREATION_FAILED = "ticket_creation_failed"
 _BEARER_CHALLENGE = "Bearer"
 _MAX_BIGINT = 2**63 - 1
+_DATE_FILTER_PATTERN = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}"
+    r"(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])"
+)
+_DATE_FILTER_FORMAT = (
+    "Use YYYY-MM-DD and HH:MM, with optional seconds and up to six fractional digits. "
+    "A time zone is required (Z or a numeric UTC offset)."
+)
 _SERVER_TICKET_FIELDS = {"id", "created_at", "status", "assignee_id", "level"}
 
 
@@ -329,9 +337,58 @@ def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> S
     return statement
 
 
+def _query_field_error(field: str, message: str) -> dict[str, object]:
+    return {"type": "value_error", "loc": ("query", field), "msg": message}
+
+
+def _apply_ticket_filters(
+    statement: Select,
+    *,
+    category: str | None,
+    priority: str | None,
+    created_from: str | None,
+    created_to: str | None,
+) -> Select:
+    errors = []
+    for field, value, catalog, column in (
+        ("category", category, CATEGORY_NAMES, Category.name),
+        ("priority", priority, TICKET_PRIORITIES, Ticket.priority),
+    ):
+        if value is None:
+            continue
+        if value in catalog:
+            statement = statement.where(column == value)
+        else:
+            errors.append(_query_field_error(field, "Value is not in the ticket catalog"))
+
+    dates = {}
+    for field, value in (("created_from", created_from), ("created_to", created_to)):
+        if value is None:
+            continue
+        try:
+            if _DATE_FILTER_PATTERN.fullmatch(value) is None:
+                raise ValueError
+            dates[field] = datetime.fromisoformat(value.replace("z", "Z")).astimezone(UTC)
+        except (ValueError, OverflowError):
+            errors.append(_query_field_error(field, _DATE_FILTER_FORMAT))
+
+    lower, upper = dates.get("created_from"), dates.get("created_to")
+    if lower is not None and upper is not None and lower > upper:
+        message = "The creation date range must be in chronological order"
+        errors.extend(_query_field_error(field, message) for field in ("created_from", "created_to"))
+    if errors:
+        raise RequestValidationError(errors)
+
+    if lower is not None:
+        statement = statement.where(Ticket.created_at >= lower)
+    if upper is not None:
+        statement = statement.where(Ticket.created_at <= upper)
+    return statement
+
+
 @router.get(
     "",
-    responses={422: {"model": TicketCreationValidationError, "description": "Invalid client filter."}},
+    responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket filters."}},
 )
 def list_tickets(
     identity: TicketIdentity,
@@ -339,6 +396,16 @@ def list_tickets(
         int | None,
         Query(gt=0, description="Positive client ID written with decimal digits."),
         BeforeValidator(_decimal_client_filter_id),
+    ] = None,
+    category: Annotated[str | None, Query(json_schema_extra={"enum": list(CATEGORY_NAMES)})] = None,
+    priority: Annotated[str | None, Query(json_schema_extra={"enum": list(TICKET_PRIORITIES)})] = None,
+    created_from: Annotated[
+        str | None,
+        Query(description=f"Inclusive start. {_DATE_FILTER_FORMAT}"),
+    ] = None,
+    created_to: Annotated[
+        str | None,
+        Query(description=f"Inclusive end. {_DATE_FILTER_FORMAT}"),
     ] = None,
 ) -> TicketListResponse:
     if identity.role == "client" and client_id is not None and client_id != identity.client_id:
@@ -351,15 +418,16 @@ def list_tickets(
             if identity.role == "support" and client_id is not None:
                 if not _client_exists(connection, client_id):
                     raise RequestValidationError(
-                        [
-                            {
-                                "type": "value_error",
-                                "loc": ("query", "client_id"),
-                                "msg": "Client does not exist",
-                            }
-                        ]
+                        [_query_field_error("client_id", "Client does not exist")]
                     )
                 statement = statement.where(Ticket.client_id == client_id)
+            statement = _apply_ticket_filters(
+                statement,
+                category=category,
+                priority=priority,
+                created_from=created_from,
+                created_to=created_to,
+            )
             items = [
                 TicketResponse.from_row(row, category=row.category)
                 for row in connection.execute(statement)
