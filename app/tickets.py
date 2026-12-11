@@ -1,5 +1,6 @@
 """Ticket creation, detail, list, and their shared authorization policy."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from functools import partial
 from json import JSONDecodeError
@@ -339,6 +340,19 @@ _TICKET_SORT_COLUMNS = {
     ),
 }
 _TICKET_SORT_DIRECTIONS = ("asc", "desc")
+_TICKET_LIST_QUERY_PARAMETERS = frozenset(
+    {
+        "client_id",
+        "category",
+        "priority",
+        "created_from",
+        "created_to",
+        "sort_by",
+        "sort_direction",
+        "page",
+        "page_size",
+    }
+)
 
 
 def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> Select:
@@ -349,6 +363,58 @@ def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> S
 
 def _query_field_error(field: str, message: str) -> dict[str, object]:
     return {"type": "value_error", "loc": ("query", field), "msg": message}
+
+
+def _require_client_filter_access(identity: AuthenticatedIdentity, client_id: int | None) -> None:
+    if identity.role == "client" and client_id is not None and client_id != identity.client_id:
+        raise HTTPException(status_code=403, detail={"code": _FORBIDDEN})
+
+
+def _list_client_reference_error(connection: Connection, client_id: int) -> dict[str, object] | None:
+    if not _client_exists(connection, client_id):
+        return _query_field_error("client_id", "Client does not exist")
+    return None
+
+
+def _check_client_filter_with_invalid_query(
+    identity: AuthenticatedIdentity, value: str
+) -> dict[str, object] | None:
+    try:
+        client_id = _decimal_client_filter_id(value)
+    except ValueError:
+        return None
+    if client_id <= 0:
+        return None
+
+    _require_client_filter_access(identity, client_id)
+    if identity.role != "support":
+        return None
+
+    engine = create_engine(get_database_url(), hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            return _list_client_reference_error(connection, client_id)
+    finally:
+        engine.dispose()
+
+
+def _validate_ticket_list_query_parameters(request: Request, identity: TicketIdentity) -> None:
+    """Check each decoded name before FastAPI reads individual scalar values."""
+    occurrences = Counter(name for name, _ in request.query_params.multi_items())
+    errors = []
+    for name, count in occurrences.items():
+        if name not in _TICKET_LIST_QUERY_PARAMETERS:
+            errors.append(_query_field_error(name, "Unknown query parameter"))
+        elif count > 1:
+            errors.append(_query_field_error(name, "Query parameter may only occur once"))
+
+    if not errors:
+        return
+    if occurrences["client_id"] == 1:
+        client_error = _check_client_filter_with_invalid_query(identity, request.query_params["client_id"])
+        if client_error is not None:
+            errors.append(client_error)
+    raise RequestValidationError(errors)
 
 
 def _apply_ticket_filters_and_order(
@@ -408,6 +474,7 @@ def _apply_ticket_filters_and_order(
 
 @router.get(
     "",
+    dependencies=[Depends(_validate_ticket_list_query_parameters)],
     responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket query parameters."}},
 )
 def list_tickets(
@@ -439,18 +506,16 @@ def list_tickets(
         Query(json_schema_extra={"enum": list(_TICKET_SORT_DIRECTIONS)}),
     ] = "desc",
 ) -> TicketListResponse:
-    if identity.role == "client" and client_id is not None and client_id != identity.client_id:
-        raise HTTPException(status_code=403, detail={"code": _FORBIDDEN})
+    _require_client_filter_access(identity, client_id)
 
     statement = _scope_ticket_query(_TICKET_WITH_CATEGORY, identity)
     engine = create_engine(get_database_url(), hide_parameters=True)
     try:
         with engine.connect() as connection:
             if identity.role == "support" and client_id is not None:
-                if not _client_exists(connection, client_id):
-                    raise RequestValidationError(
-                        [_query_field_error("client_id", "Client does not exist")]
-                    )
+                client_error = _list_client_reference_error(connection, client_id)
+                if client_error is not None:
+                    raise RequestValidationError([client_error])
                 statement = statement.where(Ticket.client_id == client_id)
             statement = _apply_ticket_filters_and_order(
                 statement,
