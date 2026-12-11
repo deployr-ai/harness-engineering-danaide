@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import Select, create_engine, select
+from sqlalchemy import Select, case, create_engine, select
 from sqlalchemy.engine import Connection, Row
 from sqlalchemy.exc import DBAPIError
 
@@ -331,6 +331,16 @@ _TICKET_WITH_CATEGORY = select(Ticket.__table__, Category.name.label("category")
 )
 
 
+_TICKET_SORT_COLUMNS = {
+    "created_at": Ticket.created_at,
+    "priority": case(
+        {priority: rank for rank, priority in enumerate(TICKET_PRIORITIES, start=1)},
+        value=Ticket.priority,
+    ),
+}
+_TICKET_SORT_DIRECTIONS = ("asc", "desc")
+
+
 def _scope_ticket_query(statement: Select, identity: AuthenticatedIdentity) -> Select:
     if identity.role == "client":
         return statement.where(Ticket.client_id == identity.client_id)
@@ -341,13 +351,15 @@ def _query_field_error(field: str, message: str) -> dict[str, object]:
     return {"type": "value_error", "loc": ("query", field), "msg": message}
 
 
-def _apply_ticket_filters(
+def _apply_ticket_filters_and_order(
     statement: Select,
     *,
     category: str | None,
     priority: str | None,
     created_from: str | None,
     created_to: str | None,
+    sort_by: str,
+    sort_direction: str,
 ) -> Select:
     errors = []
     for field, value, catalog, column in (
@@ -376,6 +388,11 @@ def _apply_ticket_filters(
     if lower is not None and upper is not None and lower > upper:
         message = "The creation date range must be in chronological order"
         errors.extend(_query_field_error(field, message) for field in ("created_from", "created_to"))
+
+    if sort_by not in _TICKET_SORT_COLUMNS:
+        errors.append(_query_field_error("sort_by", "Sort field must be created_at or priority"))
+    if sort_direction not in _TICKET_SORT_DIRECTIONS:
+        errors.append(_query_field_error("sort_direction", "Sort direction must be asc or desc"))
     if errors:
         raise RequestValidationError(errors)
 
@@ -383,12 +400,15 @@ def _apply_ticket_filters(
         statement = statement.where(Ticket.created_at >= lower)
     if upper is not None:
         statement = statement.where(Ticket.created_at <= upper)
-    return statement
+
+    column = _TICKET_SORT_COLUMNS[sort_by]
+    primary_order = column.asc() if sort_direction == "asc" else column.desc()
+    return statement.order_by(primary_order, Ticket.id.asc())
 
 
 @router.get(
     "",
-    responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket filters."}},
+    responses={422: {"model": TicketCreationValidationError, "description": "Invalid ticket query parameters."}},
 )
 def list_tickets(
     identity: TicketIdentity,
@@ -407,6 +427,17 @@ def list_tickets(
         str | None,
         Query(description=f"Inclusive end. {_DATE_FILTER_FORMAT}"),
     ] = None,
+    sort_by: Annotated[
+        str,
+        Query(
+            description="Primary sort field. Ties are ordered by ascending ticket ID.",
+            json_schema_extra={"enum": list(_TICKET_SORT_COLUMNS)},
+        ),
+    ] = "created_at",
+    sort_direction: Annotated[
+        str,
+        Query(json_schema_extra={"enum": list(_TICKET_SORT_DIRECTIONS)}),
+    ] = "desc",
 ) -> TicketListResponse:
     if identity.role == "client" and client_id is not None and client_id != identity.client_id:
         raise HTTPException(status_code=403, detail={"code": _FORBIDDEN})
@@ -421,12 +452,14 @@ def list_tickets(
                         [_query_field_error("client_id", "Client does not exist")]
                     )
                 statement = statement.where(Ticket.client_id == client_id)
-            statement = _apply_ticket_filters(
+            statement = _apply_ticket_filters_and_order(
                 statement,
                 category=category,
                 priority=priority,
                 created_from=created_from,
                 created_to=created_to,
+                sort_by=sort_by,
+                sort_direction=sort_direction,
             )
             items = [
                 TicketResponse.from_row(row, category=row.category)
