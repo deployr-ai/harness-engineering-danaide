@@ -23,7 +23,7 @@ casos que esos controles no cubren. Las ramas y los momentos de ejecución depen
 stages: [verificar]
 
 variables:
-  COMANDO_TESTS: ""            # vacío = no corre los tests
+  COMANDO_TESTS: "python -m pytest -q"   # vacío = no corre los tests
   REGLAS_LINT: "--select E,F,W --ignore E501"
 
 # Los gates corren en cada merge request y en los pushes a develop, release/* y main.
