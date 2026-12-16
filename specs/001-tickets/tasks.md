@@ -21,7 +21,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T11 Identificador ausente o mal formado | | R6, R26 | T3, T10 |
 | [x] T12 Listado | sí | R7, R17 | T4 |
 | [x] T13 Filtros juntos | | R8 | T12 |
-| T14 Filtro exacto | | R9 | T12 |
+| [x] T14 Filtro exacto | | R9 | T12 |
 | T15 Filtro por texto | | R10, R24 | T12 |
 | T16 Filtro fuera de lista | | R11 | T3, T12 |
 | T17 Espacios al guardar | | R1, R21 | T4 |
@@ -218,7 +218,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Aplicar todos los filtros presentes. Cero coincidencias es 200 y arreglo vacío.
 
-## T14 — Filtro exacto
+## [x] T14 — Filtro exacto
 
 - Criterios: R9
 - Depende de: T12

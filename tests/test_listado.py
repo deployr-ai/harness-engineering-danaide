@@ -79,6 +79,21 @@ def test_r8_sin_coincidencias_devuelve_lista_vacia(cliente):
     assert respuesta.json() == []
 
 
+def test_r9_prioridad_y_categoria_coinciden_exacto(cliente):
+    headers = encabezado(cliente)
+    ticket = crear(cliente, headers, prioridad="alta", categoria="software")
+    por_prioridad = cliente.get("/tickets", params={"prioridad": "alta"}, headers=headers)
+    por_categoria = cliente.get("/tickets", params={"categoria": "software"}, headers=headers)
+    otra_prioridad = cliente.get("/tickets", params={"prioridad": "media"}, headers=headers)
+    otra_categoria = cliente.get("/tickets", params={"categoria": "hardware"}, headers=headers)
+    assert por_prioridad.status_code == 200
+    assert por_categoria.status_code == 200
+    assert ticket in por_prioridad.json()
+    assert ticket in por_categoria.json()
+    assert ticket not in otra_prioridad.json()
+    assert ticket not in otra_categoria.json()
+
+
 def test_r7_el_listado_sale_por_id_ascendente(cliente):
     headers = encabezado(cliente)
     primero = crear(cliente, headers)
