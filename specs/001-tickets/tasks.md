@@ -9,26 +9,26 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | Tarea | Crítica | Criterios | Depende de |
 | --- | --- | --- | --- |
 | [x] T1 Base y Postgres | sí | — | — |
-| [x] T2 Sesión válida | sí | R12 | T1 |
+| [x] T2 Sesión válida | sí | R12, R18, R19, R29, R30 | T1 |
 | [x] T3 Sesión rechazada | | R13 | T2 |
-| [x] T4 Alta | sí | R1 | T2 |
+| [x] T4 Alta | sí | R1, R16, R29 | T2 |
 | [x] T5 Token en las tres operaciones | sí | R14 | T4 |
-| T6 Rol que no es agente | | R15 | T4 |
-| T7 Campos del alta | | R2 | T3, T4 |
+| T6 Rol que no es agente | | R15, R31 | T4 |
+| T7 Campos del alta | | R2, R22, R28 | T3, T4 |
 | T8 Prioridad | | R3 | T3, T4 |
 | T9 Categoría | | R4 | T3, T4 |
 | [x] T10 Consulta | | R5 | T4 |
-| T11 Identificador ausente o mal formado | | R6 | T3, T10 |
-| [x] T12 Listado | sí | R7 | T4 |
+| T11 Identificador ausente o mal formado | | R6, R26 | T3, T10 |
+| [x] T12 Listado | sí | R7, R17 | T4 |
 | T13 Filtros juntos | | R8 | T12 |
 | T14 Filtro exacto | | R9 | T12 |
-| T15 Filtro por texto | | R10 | T12 |
+| T15 Filtro por texto | | R10, R24 | T12 |
 | T16 Filtro fuera de lista | | R11 | T3, T12 |
-| T17 Espacios al guardar | | R1, R2 | T4 |
-| T18 Texto largo | | R1 | T4 |
-| T19 Filtro de texto vacío | | — | T3, T12 |
-| T20 Campo de más | | R1 | T3, T4 |
-| T21 Mismo título | | R1 | T4 |
+| T17 Espacios al guardar | | R1, R21 | T4 |
+| T18 Texto largo | | R20 | T4 |
+| T19 Filtro de texto vacío | | R23 | T3, T12 |
+| T20 Campo de más | | R25 | T3, T4 |
+| T21 Mismo título | | R27 | T4 |
 
 ## [x] T1 — Base y Postgres (crítica)
 
@@ -44,7 +44,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 ## [x] T2 — Sesión válida (crítica)
 
-- Criterios: R12
+- Criterios: R12, R18, R19, R29, R30
 - Depende de: T1
 - Decisiones: D5, D6, D7, D13, D19
 
@@ -76,7 +76,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 ## [x] T4 — Alta (crítica)
 
-- Criterios: R1
+- Criterios: R1, R16, R29
 - Depende de: T2
 - Decisiones: D2, D7, D9, D15, D18
 
@@ -107,7 +107,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 ## T6 — Rol que no es agente
 
-- Criterios: R15
+- Criterios: R15, R31
 - Depende de: T4
 - Decisiones: D8, D13
 
@@ -122,7 +122,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 ## T7 — Campos del alta
 
-- Criterios: R2
+- Criterios: R2, R22, R28
 - Depende de: T3, T4
 - Decisiones: D8, D12
 
@@ -175,7 +175,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T11 — Identificador ausente o mal formado
 
-- Criterios: R6
+- Criterios: R6, R26
 - Depende de: T3, T10
 - Decisiones: D8, D16
 
@@ -190,7 +190,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## [x] T12 — Listado (crítica)
 
-- Criterios: R7
+- Criterios: R7, R17
 - Depende de: T4
 - Decisiones: D7, D10, D18
 
@@ -232,7 +232,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T15 — Filtro por texto
 
-- Criterios: R10
+- Criterios: R10, R24
 - Depende de: T12
 - Decisiones: D14
 
@@ -261,7 +261,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T17 — Espacios al guardar
 
-- Criterios: R1, R2
+- Criterios: R1, R21
 - Depende de: T4
 - Decisiones: D12
 
@@ -273,7 +273,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T18 — Texto largo
 
-- Criterios: R1
+- Criterios: R20
 - Depende de: T4
 - Decisiones: D11
 
@@ -285,7 +285,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T19 — Filtro de texto vacío
 
-- Criterios: —
+- Criterios: R23
 - Depende de: T3, T12
 - Decisiones: D8, D14
 
@@ -297,7 +297,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T20 — Campo de más
 
-- Criterios: R1
+- Criterios: R25
 - Depende de: T3, T4
 - Decisiones: D8, D15
 
@@ -309,7 +309,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 ## T21 — Mismo título
 
-- Criterios: R1
+- Criterios: R27
 - Depende de: T4
 - Decisiones: D17
 

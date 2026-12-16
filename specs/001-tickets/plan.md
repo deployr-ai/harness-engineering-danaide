@@ -98,32 +98,32 @@ Las listas cerradas son las del spec, en minúsculas y tal cual.
 
 ## Lo que el spec no nombra
 
-Cada fila es comportamiento que el spec no fija. El test lo traba. La columna Aviso dice si conviene pasarlo a `spec.md`. Hasta entonces manda este plan.
+Cada fila es un comportamiento que el spec no nombraba al escribir el plan. El test lo traba. Las filas cerradas ya están en [spec.md](spec.md) y manda el spec. Las que se quedan en el plan siguen mandando acá.
 
 | Caso | Qué fija el plan | Test | Aviso |
 | --- | --- | --- | --- |
-| Formato del identificador | Entero de secuencia, creciente | `test_el_identificador_es_entero_y_crece` | Pregunta abierta. Conviene cerrarla en el spec. |
-| Duración del token | 8 horas (`exp - iat`) | `test_el_token_dura_ocho_horas` | Pregunta abierta. Conviene cerrarla en el spec. |
-| Token vencido o sin `exp` | 401 `token_invalido` | `test_rechaza_un_token_vencido` | Con la duración escrita en el spec, esto queda cubierto por R14. |
-| Usuarios y contraseñas | Los de D13, comparados tal cual | `test_credenciales_validas_entregan_token` | Pregunta abierta. Conviene cerrarla en el spec. |
-| Código de cada rechazo | La tabla de D8 | Los tests de rechazo de [tasks.md](tasks.md) | Pregunta abierta. Conviene pasar la tabla de HTTP y `detail` al spec. |
-| Varios errores de cuerpo a la vez | Un solo `detail`, en el orden de D8 | `test_informa_un_solo_error_de_alta` | Conviene una frase en el spec, junto con los códigos. |
-| Orden del listado | `id` ascendente | `test_el_listado_sale_por_id_ascendente` | Pregunta abierta. Conviene cerrarla en el spec. |
-| Longitud máxima | Un texto de 4000 caracteres se acepta y se devuelve igual | `test_acepta_un_texto_largo` | Un tope sería un criterio nuevo: se escribe en el spec antes de cambiar este test. |
-| Espacios de los extremos al guardar | Se recortan en título, cliente y descripción; los internos quedan | `test_guarda_el_texto_sin_espacios_de_los_extremos` | Cambia el dato que devuelve R1. Conviene una frase en el spec. |
-| Espacios en prioridad y categoría | No se recortan: `alta ` y `software ` se rechazan | `test_rechaza_prioridad_fuera_de_lista`, `test_rechaza_categoria_fuera_de_lista` | Lectura de R3 y R4. Si se quieren aceptar recortadas, va una frase al spec. |
-| Filtro de texto vacío o en blanco | 422 `filtro_vacio` | `test_un_filtro_de_texto_vacio_se_rechaza` | Conviene una frase en el spec. |
-| Acentos en el filtro de texto | Distinguen; las mayúsculas no | `test_el_filtro_de_texto_distingue_acentos` | R10 habla de mayúsculas. Conviene una frase en el spec. |
+| Formato del identificador | Entero de secuencia, creciente | `test_el_identificador_es_entero_y_crece` | Cerrado en el spec (R16). |
+| Duración del token | 8 horas (`exp - iat`) | `test_el_token_dura_ocho_horas` | Cerrado en el spec (R18). |
+| Token vencido o sin `exp` | 401 `token_invalido` | `test_rechaza_un_token_vencido` | Cerrado en el spec (R14). |
+| Usuarios y contraseñas | Los de D13, comparados tal cual | `test_credenciales_validas_entregan_token` | Cerrado en el spec (R19). |
+| Código de cada rechazo | La tabla de D8 | Los tests de rechazo de [tasks.md](tasks.md) | Cerrado en el spec (tabla de códigos). |
+| Varios errores de cuerpo a la vez | Un solo `detail`, en el orden de D8 | `test_informa_un_solo_error_de_alta` | Cerrado en el spec (R22). |
+| Orden del listado | `id` ascendente | `test_el_listado_sale_por_id_ascendente` | Cerrado en el spec (R17). |
+| Longitud máxima | Un texto de 4000 caracteres se acepta y se devuelve igual | `test_acepta_un_texto_largo` | Cerrado en el spec (R20). Un tope nuevo se escribe en el spec antes de cambiar este test. |
+| Espacios de los extremos al guardar | Se recortan en título, cliente y descripción; los internos quedan | `test_guarda_el_texto_sin_espacios_de_los_extremos` | Cerrado en el spec (R21). |
+| Espacios en prioridad y categoría | No se recortan: `alta ` y `software ` se rechazan | `test_rechaza_prioridad_fuera_de_lista`, `test_rechaza_categoria_fuera_de_lista` | Cerrado en el spec (R3, R4, R21). |
+| Filtro de texto vacío o en blanco | 422 `filtro_vacio` | `test_un_filtro_de_texto_vacio_se_rechaza` | Cerrado en el spec (R23). |
+| Acentos en el filtro de texto | Distinguen; las mayúsculas no | `test_el_filtro_de_texto_distingue_acentos` | Cerrado en el spec (R24). |
 | `%`, `_` y `\` en el filtro | Se buscan como texto literal | `test_el_filtro_de_texto_es_literal` | Lo cubre “el texto aparece”. El test traba la implementación. Se queda en el plan. |
-| Espacios internos en el filtro | No se colapsan | `test_el_filtro_no_colapsa_espacios_internos` | Conviene una frase en el spec si se quiere como regla. |
-| Campos de más en el alta | 422 `campo_no_permitido` | `test_rechaza_un_campo_extra_en_el_alta` | Conviene una frase en el spec. |
-| Identificador mal formado | 422, distinto del 404 de R6 | `test_rechaza_un_identificador_mal_formado` | R6 es el que no existe. Conviene una frase en el spec. |
-| Mismo título en dos tickets | Los dos se crean, con distinto `id` | `test_permite_el_mismo_titulo` | Conviene una frase en el spec. |
-| Tipo distinto de texto en título, cliente o descripción | 422 con `*_invalido` | `test_rechaza_alta_sin_campo_o_en_blanco` | R2 habla de falta y de blanco. Conviene una frase en el spec. |
-| Forma JSON del ticket y listado como arreglo | D18 | `test_un_agente_crea_un_ticket_abierto_en_nivel_1`, `test_lista_todos_los_tickets` | Conviene pasar el contrato al spec. |
-| Forma JSON de la sesión | D19 | `test_credenciales_validas_entregan_token` | Conviene pasar el contrato al spec. |
-| Sesión sin usuario o sin contraseña | 422, distinto del 401 de R13 | `test_sesion_sin_usuario_o_contrasena_se_rechaza` | Conviene una frase en el spec. |
-| Rol firme distinto de `agente` | 403, también si el rol no es `operaciones` | `test_un_rol_que_no_es_agente_se_rechaza` | R15 nombra operaciones. Conviene una frase para el resto de los roles. |
+| Espacios internos en el filtro | No se colapsan | `test_el_filtro_no_colapsa_espacios_internos` | Cerrado en el spec (R24). |
+| Campos de más en el alta | 422 `campo_no_permitido` | `test_rechaza_un_campo_extra_en_el_alta` | Cerrado en el spec (R25). |
+| Identificador mal formado | 422, distinto del 404 de R6 | `test_rechaza_un_identificador_mal_formado` | Cerrado en el spec (R26). |
+| Mismo título en dos tickets | Los dos se crean, con distinto `id` | `test_permite_el_mismo_titulo` | Cerrado en el spec (R27). |
+| Tipo distinto de texto en título, cliente o descripción | 422 con `*_invalido` | `test_rechaza_alta_sin_campo_o_en_blanco` | Cerrado en el spec (R28). |
+| Forma JSON del ticket y listado como arreglo | D18 | `test_un_agente_crea_un_ticket_abierto_en_nivel_1`, `test_lista_todos_los_tickets` | Cerrado en el spec (R29). |
+| Forma JSON de la sesión | D19 | `test_credenciales_validas_entregan_token` | Cerrado en el spec (R29). |
+| Sesión sin usuario o sin contraseña | 422, distinto del 401 de R13 | `test_sesion_sin_usuario_o_contrasena_se_rechaza` | Cerrado en el spec (R30). |
+| Rol firme distinto de `agente` | 403, también si el rol no es `operaciones` | `test_un_rol_que_no_es_agente_se_rechaza` | Cerrado en el spec (R31). |
 | Hash de la contraseña | argon2, nunca el texto de D13 | `test_la_contrasena_no_se_guarda_en_claro` | Técnico. Se queda en el plan. |
 
 ## Validación
@@ -172,6 +172,22 @@ pytest
 | R13 | `test_credenciales_invalidas_no_entregan_token` |
 | R14 | `test_sin_token_valido_rechaza_las_tres_operaciones`, `test_rechaza_un_token_vencido` |
 | R15 | `test_operaciones_no_crea_ni_consulta_ni_lista` |
+| R16 | `test_r1_el_identificador_es_entero_y_crece` |
+| R17 | `test_r7_el_listado_sale_por_id_ascendente` |
+| R18 | `test_r12_el_token_dura_ocho_horas` |
+| R19 | `test_r12_credenciales_validas_entregan_token` |
+| R20 | `test_acepta_un_texto_largo` |
+| R21 | `test_guarda_el_texto_sin_espacios_de_los_extremos` |
+| R22 | `test_informa_un_solo_error_de_alta` |
+| R23 | `test_un_filtro_de_texto_vacio_se_rechaza` |
+| R24 | `test_el_filtro_de_texto_distingue_acentos`, `test_el_filtro_no_colapsa_espacios_internos` |
+| R25 | `test_rechaza_un_campo_extra_en_el_alta` |
+| R26 | `test_rechaza_un_identificador_mal_formado` |
+| R27 | `test_permite_el_mismo_titulo` |
+| R28 | `test_rechaza_alta_sin_campo_o_en_blanco` |
+| R29 | `test_r1_un_agente_crea_un_ticket_abierto_en_nivel_1`, `test_r7_lista_todos_los_tickets`, `test_r12_credenciales_validas_entregan_token` |
+| R30 | `test_r13_sesion_sin_usuario_o_contrasena_se_rechaza` |
+| R31 | `test_un_rol_que_no_es_agente_se_rechaza` |
 
 Los huecos de la sección anterior tienen el test nombrado ahí. Esos tests están en [tasks.md](tasks.md).
 
