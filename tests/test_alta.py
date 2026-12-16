@@ -190,6 +190,15 @@ def test_r25_rechaza_un_campo_extra_en_el_alta(cliente):
         assert respuesta.json() == {"detail": "campo_no_permitido"}
 
 
+def test_r27_permite_el_mismo_titulo(cliente):
+    headers = encabezado(cliente)
+    primera = cliente.post("/tickets", json=CUERPO, headers=headers)
+    segunda = cliente.post("/tickets", json=CUERPO, headers=headers)
+    assert primera.status_code == 201
+    assert segunda.status_code == 201
+    assert primera.json()["id"] != segunda.json()["id"]
+
+
 def test_r1_el_identificador_es_entero_y_crece(cliente):
     headers = encabezado(cliente)
     primera = cliente.post("/tickets", json=CUERPO, headers=headers)
