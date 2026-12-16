@@ -170,6 +170,23 @@ def test_r11_rechaza_filtro_fuera_de_lista(cliente):
         assert respuesta.json() == {"detail": codigo}
 
 
+def test_r23_un_filtro_de_texto_vacio_se_rechaza(cliente):
+    headers = encabezado(cliente)
+    crear(cliente, headers)
+    for campo in ("cliente", "titulo"):
+        for valor in ("", "   "):
+            respuesta = cliente.get(
+                "/tickets",
+                params={campo: valor},
+                headers=headers,
+            )
+            assert respuesta.status_code == 422, (campo, valor)
+            assert respuesta.json() == {"detail": "filtro_vacio"}
+    sin_filtro = cliente.get("/tickets", headers=headers)
+    assert sin_filtro.status_code == 200
+    assert len(sin_filtro.json()) == 1
+
+
 def test_r7_el_listado_sale_por_id_ascendente(cliente):
     headers = encabezado(cliente)
     primero = crear(cliente, headers)

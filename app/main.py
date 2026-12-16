@@ -148,6 +148,10 @@ def listar_tickets(
         raise HTTPException(status_code=422, detail="prioridad_invalida")
     if categoria is not None and categoria not in CATEGORIAS:
         raise HTTPException(status_code=422, detail="categoria_invalida")
+    if (cliente is not None and cliente.strip() == "") or (
+        titulo is not None and titulo.strip() == ""
+    ):
+        raise HTTPException(status_code=422, detail="filtro_vacio")
     with Session(engine) as sesion:
         consulta = select(Ticket).order_by(Ticket.id)
         if prioridad is not None:
