@@ -17,8 +17,11 @@ Una eval de Inspect es un `Task` con tres piezas:
 - **Solver:** cómo se le pide al modelo. Un mensaje de sistema con las reglas del spec (sin stack,
   criterios EARS con id, como mucho 12) y `generate()`.
 - **Scorers:** `forma` corre la eval determinista de la clase 4 sobre el spec que escribió el modelo
-  (0 a 100, con el mismo umbral). `juez` le pasa el spec a un modelo con una rúbrica y devuelve C
-  (cumple), P (en parte) o I (no cumple), con el razonamiento.
+  (0 a 100, con el mismo umbral). `juez` le pasa el spec a un modelo con una rúbrica de cinco puntos
+  (alcance, criterios verificables, fuera de alcance, preguntas abiertas, sin implementación) y le
+  pide una nota por punto: C (cumple) vale 1, P (en parte) 0,5 e I (no cumple) 0. El total va de 0 a
+  5, y la tabla muestra el promedio de cada punto: así se ve en qué falla cada modelo, no solo si
+  falla. El razonamiento queda en la explicación de cada muestra.
 
 La gate de la clase 4 evalúa los specs que escribió el grupo. Esta eval mide otra cosa: **cómo escribe
 specs un modelo con estas instrucciones**. Sirve para comparar modelos con el mismo set, o para ver si
