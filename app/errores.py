@@ -13,10 +13,7 @@ TEXTOS = (
     ("cliente", "cliente_obligatorio", "cliente_invalido"),
     ("descripcion", "descripcion_obligatoria", "descripcion_invalida"),
 )
-LISTAS_OBLIGATORIAS = (
-    ("prioridad", "prioridad_obligatoria"),
-    ("categoria", "categoria_obligatoria"),
-)
+PRIORIDADES = ("baja", "media", "alta", "urgente")
 
 
 def codigo_alta(cuerpo: object) -> str | None:
@@ -30,9 +27,12 @@ def codigo_alta(cuerpo: object) -> str | None:
             return invalido
         if valor.strip() == "":
             return obligatorio
-    for campo, obligatorio in LISTAS_OBLIGATORIAS:
-        if campo not in cuerpo:
-            return obligatorio
+    if "prioridad" not in cuerpo:
+        return "prioridad_obligatoria"
+    if cuerpo["prioridad"] not in PRIORIDADES:
+        return "prioridad_invalida"
+    if "categoria" not in cuerpo:
+        return "categoria_obligatoria"
     return None
 
 

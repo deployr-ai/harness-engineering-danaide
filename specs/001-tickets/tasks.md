@@ -15,7 +15,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T5 Token en las tres operaciones | sí | R14 | T4 |
 | [x] T6 Rol que no es agente | | R15, R31 | T4 |
 | [x] T7 Campos del alta | | R2, R22, R28 | T3, T4 |
-| T8 Prioridad | | R3 | T3, T4 |
+| [x] T8 Prioridad | | R3 | T3, T4 |
 | T9 Categoría | | R4 | T3, T4 |
 | [x] T10 Consulta | | R5 | T4 |
 | T11 Identificador ausente o mal formado | | R6, R26 | T3, T10 |
@@ -137,7 +137,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Validar presencia, tipo texto y blanco según D8 y D12. Un solo error, en el orden de D8. Rechazar el blanco puede hacerse sin recortar todavía el valor que sí tiene contenido.
 
-## T8 — Prioridad
+## [x] T8 — Prioridad
 
 - Criterios: R3
 - Depende de: T3, T4

@@ -103,6 +103,18 @@ def test_r2_rechaza_alta_sin_campo_o_en_blanco(cliente):
         assert respuesta.json() == {"detail": codigo}
 
 
+def test_r3_rechaza_prioridad_fuera_de_lista(cliente):
+    headers = encabezado(cliente)
+    for valor in ("critica", "Alta", "alta ", "", None, 4):
+        respuesta = cliente.post(
+            "/tickets",
+            json={**CUERPO, "prioridad": valor},
+            headers=headers,
+        )
+        assert respuesta.status_code == 422, valor
+        assert respuesta.json() == {"detail": "prioridad_invalida"}
+
+
 def test_r22_informa_un_solo_error_de_alta(cliente):
     headers = encabezado(cliente)
     cuerpo = dict(CUERPO)
