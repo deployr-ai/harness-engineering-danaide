@@ -129,7 +129,22 @@ def consultar_ticket(id: str, _agente=Depends(exigir_agente)):
 
 
 @app.get("/tickets")
-def listar_tickets(_agente=Depends(exigir_agente)):
+def listar_tickets(
+    prioridad: str | None = None,
+    categoria: str | None = None,
+    cliente: str | None = None,
+    titulo: str | None = None,
+    _agente=Depends(exigir_agente),
+):
     with Session(engine) as sesion:
-        tickets = sesion.scalars(select(Ticket).order_by(Ticket.id)).all()
+        consulta = select(Ticket).order_by(Ticket.id)
+        if prioridad is not None:
+            consulta = consulta.where(Ticket.prioridad == prioridad)
+        if categoria is not None:
+            consulta = consulta.where(Ticket.categoria == categoria)
+        if cliente is not None:
+            consulta = consulta.where(Ticket.cliente == cliente)
+        if titulo is not None:
+            consulta = consulta.where(Ticket.titulo == titulo)
+        tickets = sesion.scalars(consulta).all()
         return [a_dict(ticket) for ticket in tickets]

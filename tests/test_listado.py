@@ -17,8 +17,8 @@ def encabezado(cliente):
     return {"Authorization": f"Bearer {token}"}
 
 
-def crear(cliente, headers, **cambios):
-    respuesta = cliente.post("/tickets", json={**CUERPO, **cambios}, headers=headers)
+def crear(api, headers, **cambios):
+    respuesta = api.post("/tickets", json={**CUERPO, **cambios}, headers=headers)
     assert respuesta.status_code == 201
     return respuesta.json()
 
@@ -39,6 +39,44 @@ def test_r7_lista_todos_los_tickets(cliente):
     assert len(tickets) == 2
     assert primero in tickets
     assert segundo in tickets
+
+
+def test_r8_los_filtros_se_cumplen_todos(cliente):
+    headers = encabezado(cliente)
+    coincide = crear(
+        cliente,
+        headers,
+        **{"prioridad": "alta", "categoria": "software", "cliente": "Cliente Norte"},
+    )
+    crear(
+        cliente,
+        headers,
+        **{"prioridad": "alta", "categoria": "hardware", "cliente": "Cliente Norte"},
+    )
+    crear(
+        cliente,
+        headers,
+        **{"prioridad": "baja", "categoria": "software", "cliente": "Cliente Norte"},
+    )
+    respuesta = cliente.get(
+        "/tickets",
+        params={
+            "prioridad": "alta",
+            "categoria": "software",
+            "cliente": "Cliente Norte",
+        },
+        headers=headers,
+    )
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [coincide]
+
+
+def test_r8_sin_coincidencias_devuelve_lista_vacia(cliente):
+    headers = encabezado(cliente)
+    crear(cliente, headers)
+    respuesta = cliente.get("/tickets", params={"prioridad": "baja"}, headers=headers)
+    assert respuesta.status_code == 200
+    assert respuesta.json() == []
 
 
 def test_r7_el_listado_sale_por_id_ascendente(cliente):
