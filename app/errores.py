@@ -14,6 +14,7 @@ TEXTOS = (
     ("descripcion", "descripcion_obligatoria", "descripcion_invalida"),
 )
 PRIORIDADES = ("baja", "media", "alta", "urgente")
+CATEGORIAS = ("acceso", "hardware", "software", "conectividad")
 
 
 def codigo_alta(cuerpo: object) -> str | None:
@@ -33,6 +34,8 @@ def codigo_alta(cuerpo: object) -> str | None:
         return "prioridad_invalida"
     if "categoria" not in cuerpo:
         return "categoria_obligatoria"
+    if cuerpo["categoria"] not in CATEGORIAS:
+        return "categoria_invalida"
     return None
 
 

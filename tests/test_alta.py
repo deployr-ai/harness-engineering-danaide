@@ -115,6 +115,18 @@ def test_r3_rechaza_prioridad_fuera_de_lista(cliente):
         assert respuesta.json() == {"detail": "prioridad_invalida"}
 
 
+def test_r4_rechaza_categoria_fuera_de_lista(cliente):
+    headers = encabezado(cliente)
+    for valor in ("correo", "Software", "software ", "", None):
+        respuesta = cliente.post(
+            "/tickets",
+            json={**CUERPO, "categoria": valor},
+            headers=headers,
+        )
+        assert respuesta.status_code == 422, valor
+        assert respuesta.json() == {"detail": "categoria_invalida"}
+
+
 def test_r22_informa_un_solo_error_de_alta(cliente):
     headers = encabezado(cliente)
     cuerpo = dict(CUERPO)

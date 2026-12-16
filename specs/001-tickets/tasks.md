@@ -16,7 +16,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T6 Rol que no es agente | | R15, R31 | T4 |
 | [x] T7 Campos del alta | | R2, R22, R28 | T3, T4 |
 | [x] T8 Prioridad | | R3 | T3, T4 |
-| T9 Categoría | | R4 | T3, T4 |
+| [x] T9 Categoría | | R4 | T3, T4 |
 | [x] T10 Consulta | | R5 | T4 |
 | T11 Identificador ausente o mal formado | | R6, R26 | T3, T10 |
 | [x] T12 Listado | sí | R7, R17 | T4 |
@@ -149,7 +149,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Aceptar solo `baja`, `media`, `alta`, `urgente`, sin recortar. El resto: 422 `prioridad_invalida`.
 
-## T9 — Categoría
+## [x] T9 — Categoría
 
 - Criterios: R4
 - Depende de: T3, T4
