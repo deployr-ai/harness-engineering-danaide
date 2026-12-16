@@ -163,6 +163,21 @@ def test_r21_guarda_el_texto_sin_espacios_de_los_extremos(cliente):
     assert interno.json()["titulo"] == "corte  de red"
 
 
+def test_r20_acepta_un_texto_largo(cliente):
+    headers = encabezado(cliente)
+    largo = "a" * 4000
+    respuesta = cliente.post(
+        "/tickets",
+        json={**CUERPO, "titulo": largo, "cliente": largo, "descripcion": largo},
+        headers=headers,
+    )
+    assert respuesta.status_code == 201
+    ticket = respuesta.json()
+    assert ticket["titulo"] == largo
+    assert ticket["cliente"] == largo
+    assert ticket["descripcion"] == largo
+
+
 def test_r1_el_identificador_es_entero_y_crece(cliente):
     headers = encabezado(cliente)
     primera = cliente.post("/tickets", json=CUERPO, headers=headers)
