@@ -13,7 +13,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T3 Sesión rechazada | | R13 | T2 |
 | [x] T4 Alta | sí | R1, R16, R29 | T2 |
 | [x] T5 Token en las tres operaciones | sí | R14 | T4 |
-| T6 Rol que no es agente | | R15, R31 | T4 |
+| [x] T6 Rol que no es agente | | R15, R31 | T4 |
 | T7 Campos del alta | | R2, R22, R28 | T3, T4 |
 | T8 Prioridad | | R3 | T3, T4 |
 | T9 Categoría | | R4 | T3, T4 |
@@ -105,7 +105,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 **Código.** La dependencia acepta solo HS256, con `exp` vigente y `rol` `agente`. Cualquier otro token responde 401 `token_invalido` antes de validar el cuerpo, los filtros o el id.
 
-## T6 — Rol que no es agente
+## [x] T6 — Rol que no es agente
 
 - Criterios: R15, R31
 - Depende de: T4
