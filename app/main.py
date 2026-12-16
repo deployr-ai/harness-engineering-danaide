@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import TOKEN_HORAS, TOKEN_SECRETO
 from app.db import engine
-from app.errores import codigo_alta, validacion
+from app.errores import CATEGORIAS, PRIORIDADES, codigo_alta, validacion
 from app.modelos import Base, Ticket, Usuario
 from app.semilla import cargar, hasher
 
@@ -144,6 +144,10 @@ def listar_tickets(
     titulo: str | None = None,
     _agente=Depends(exigir_agente),
 ):
+    if prioridad is not None and prioridad not in PRIORIDADES:
+        raise HTTPException(status_code=422, detail="prioridad_invalida")
+    if categoria is not None and categoria not in CATEGORIAS:
+        raise HTTPException(status_code=422, detail="categoria_invalida")
     with Session(engine) as sesion:
         consulta = select(Ticket).order_by(Ticket.id)
         if prioridad is not None:

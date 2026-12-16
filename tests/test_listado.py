@@ -156,6 +156,20 @@ def test_r24_el_filtro_no_colapsa_espacios_internos(cliente):
     assert ticket in simple.json()
 
 
+def test_r11_rechaza_filtro_fuera_de_lista(cliente):
+    headers = encabezado(cliente)
+    casos = (
+        ({"prioridad": "Alta"}, "prioridad_invalida"),
+        ({"prioridad": ""}, "prioridad_invalida"),
+        ({"categoria": "correo"}, "categoria_invalida"),
+        ({"prioridad": "alta", "categoria": "correo"}, "categoria_invalida"),
+    )
+    for params, codigo in casos:
+        respuesta = cliente.get("/tickets", params=params, headers=headers)
+        assert respuesta.status_code == 422, params
+        assert respuesta.json() == {"detail": codigo}
+
+
 def test_r7_el_listado_sale_por_id_ascendente(cliente):
     headers = encabezado(cliente)
     primero = crear(cliente, headers)
