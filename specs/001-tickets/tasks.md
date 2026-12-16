@@ -18,7 +18,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T8 Prioridad | | R3 | T3, T4 |
 | [x] T9 Categoría | | R4 | T3, T4 |
 | [x] T10 Consulta | | R5 | T4 |
-| T11 Identificador ausente o mal formado | | R6, R26 | T3, T10 |
+| [x] T11 Identificador ausente o mal formado | | R6, R26 | T3, T10 |
 | [x] T12 Listado | sí | R7, R17 | T4 |
 | T13 Filtros juntos | | R8 | T12 |
 | T14 Filtro exacto | | R9 | T12 |
@@ -173,7 +173,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** `GET /tickets/{id}` para un agente, leyendo de la base el ticket persistido. Misma forma que el alta.
 
-## T11 — Identificador ausente o mal formado
+## [x] T11 — Identificador ausente o mal formado
 
 - Criterios: R6, R26
 - Depende de: T3, T10

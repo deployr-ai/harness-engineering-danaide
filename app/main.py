@@ -109,10 +109,20 @@ def crear_ticket(cuerpo: dict, _agente=Depends(exigir_agente)):
         return a_dict(ticket)
 
 
+def identificador_valido(valor: str) -> int:
+    if not valor.isdigit():
+        raise HTTPException(status_code=422, detail="identificador_invalido")
+    numero = int(valor)
+    if numero < 1:
+        raise HTTPException(status_code=422, detail="identificador_invalido")
+    return numero
+
+
 @app.get("/tickets/{id}")
-def consultar_ticket(id: int, _agente=Depends(exigir_agente)):
+def consultar_ticket(id: str, _agente=Depends(exigir_agente)):
+    numero = identificador_valido(id)
     with Session(engine) as sesion:
-        ticket = sesion.get(Ticket, id)
+        ticket = sesion.get(Ticket, numero)
         if ticket is None:
             raise HTTPException(status_code=404, detail="identificador_inexistente")
         return a_dict(ticket)
