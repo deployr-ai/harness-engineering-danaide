@@ -24,7 +24,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T14 Filtro exacto | | R9 | T12 |
 | [x] T15 Filtro por texto | | R10, R24 | T12 |
 | [x] T16 Filtro fuera de lista | | R11 | T3, T12 |
-| T17 Espacios al guardar | | R1, R21 | T4 |
+| [x] T17 Espacios al guardar | | R1, R21 | T4 |
 | T18 Texto largo | | R20 | T4 |
 | T19 Filtro de texto vacío | | R23 | T3, T12 |
 | T20 Campo de más | | R25 | T3, T4 |
@@ -259,7 +259,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Validar los filtros de lista antes de consultar. Un valor fuera de la lista rechaza el listado con el código de D8.
 
-## T17 — Espacios al guardar
+## [x] T17 — Espacios al guardar
 
 - Criterios: R1, R21
 - Depende de: T4

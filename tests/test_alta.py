@@ -137,6 +137,32 @@ def test_r22_informa_un_solo_error_de_alta(cliente):
     assert respuesta.json() == {"detail": "titulo_obligatorio"}
 
 
+def test_r21_guarda_el_texto_sin_espacios_de_los_extremos(cliente):
+    headers = encabezado(cliente)
+    respuesta = cliente.post(
+        "/tickets",
+        json={
+            **CUERPO,
+            "titulo": "  Corte de red  ",
+            "cliente": "  Cliente Sintetico  ",
+            "descripcion": "  \nSin enlace\n  ",
+        },
+        headers=headers,
+    )
+    assert respuesta.status_code == 201
+    ticket = respuesta.json()
+    assert ticket["titulo"] == "Corte de red"
+    assert ticket["cliente"] == "Cliente Sintetico"
+    assert ticket["descripcion"] == "Sin enlace"
+    interno = cliente.post(
+        "/tickets",
+        json={**CUERPO, "titulo": "corte  de red"},
+        headers=headers,
+    )
+    assert interno.status_code == 201
+    assert interno.json()["titulo"] == "corte  de red"
+
+
 def test_r1_el_identificador_es_entero_y_crece(cliente):
     headers = encabezado(cliente)
     primera = cliente.post("/tickets", json=CUERPO, headers=headers)

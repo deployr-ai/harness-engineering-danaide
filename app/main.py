@@ -103,9 +103,9 @@ def crear_ticket(cuerpo: dict, _agente=Depends(exigir_agente)):
         raise HTTPException(status_code=422, detail=codigo)
     with Session(engine) as sesion:
         ticket = Ticket(
-            titulo=cuerpo["titulo"],
-            cliente=cuerpo["cliente"],
-            descripcion=cuerpo["descripcion"],
+            titulo=cuerpo["titulo"].strip(),
+            cliente=cuerpo["cliente"].strip(),
+            descripcion=cuerpo["descripcion"].strip(),
             prioridad=cuerpo["prioridad"],
             categoria=cuerpo["categoria"],
             estado="abierto",
