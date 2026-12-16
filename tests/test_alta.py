@@ -178,6 +178,18 @@ def test_r20_acepta_un_texto_largo(cliente):
     assert ticket["descripcion"] == largo
 
 
+def test_r25_rechaza_un_campo_extra_en_el_alta(cliente):
+    headers = encabezado(cliente)
+    for extra in ({"estado": "cerrado"}, {"nivel": 3}):
+        respuesta = cliente.post(
+            "/tickets",
+            json={**CUERPO, **extra},
+            headers=headers,
+        )
+        assert respuesta.status_code == 422, extra
+        assert respuesta.json() == {"detail": "campo_no_permitido"}
+
+
 def test_r1_el_identificador_es_entero_y_crece(cliente):
     headers = encabezado(cliente)
     primera = cliente.post("/tickets", json=CUERPO, headers=headers)

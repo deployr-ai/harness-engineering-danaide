@@ -27,7 +27,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T17 Espacios al guardar | | R1, R21 | T4 |
 | [x] T18 Texto largo | | R20 | T4 |
 | [x] T19 Filtro de texto vacío | | R23 | T3, T12 |
-| T20 Campo de más | | R25 | T3, T4 |
+| [x] T20 Campo de más | | R25 | T3, T4 |
 | T21 Mismo título | | R27 | T4 |
 
 ## [x] T1 — Base y Postgres (crítica)
@@ -295,7 +295,7 @@ El blanco se rechaza acá. Guardar un texto con contenido recortado es T17.
 
 **Código.** Si el filtro de texto, después de recortar, queda vacío, responder 422 `filtro_vacio`.
 
-## T20 — Campo de más
+## [x] T20 — Campo de más
 
 - Criterios: R25
 - Depende de: T3, T4

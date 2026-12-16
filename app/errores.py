@@ -36,6 +36,8 @@ def codigo_alta(cuerpo: object) -> str | None:
         return "categoria_obligatoria"
     if cuerpo["categoria"] not in CATEGORIAS:
         return "categoria_invalida"
+    if set(cuerpo) - {"titulo", "cliente", "descripcion", "prioridad", "categoria"}:
+        return "campo_no_permitido"
     return None
 
 
