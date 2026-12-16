@@ -50,6 +50,14 @@ def exigir_agente(authorization: str | None = Header(default=None)):
     return datos
 
 
+def patron_literal(texto: str) -> str:
+    recortado = texto.strip()
+    escapado = (
+        recortado.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    )
+    return f"%{escapado}%"
+
+
 def a_dict(ticket: Ticket):
     return {
         "id": ticket.id,
@@ -143,8 +151,12 @@ def listar_tickets(
         if categoria is not None:
             consulta = consulta.where(Ticket.categoria == categoria)
         if cliente is not None:
-            consulta = consulta.where(Ticket.cliente == cliente)
+            consulta = consulta.where(
+                Ticket.cliente.ilike(patron_literal(cliente), escape="\\")
+            )
         if titulo is not None:
-            consulta = consulta.where(Ticket.titulo == titulo)
+            consulta = consulta.where(
+                Ticket.titulo.ilike(patron_literal(titulo), escape="\\")
+            )
         tickets = sesion.scalars(consulta).all()
         return [a_dict(ticket) for ticket in tickets]

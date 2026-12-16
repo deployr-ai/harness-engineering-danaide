@@ -94,6 +94,68 @@ def test_r9_prioridad_y_categoria_coinciden_exacto(cliente):
     assert ticket not in otra_categoria.json()
 
 
+def test_r10_cliente_y_titulo_coinciden_sin_mayusculas(cliente):
+    headers = encabezado(cliente)
+    ticket = crear(cliente, headers, titulo="Corte de RED", cliente="Cliente Norte")
+    for params in (
+        {"titulo": "corte"},
+        {"titulo": "  RED  "},
+        {"cliente": "cliente"},
+        {"cliente": "nor"},
+    ):
+        respuesta = cliente.get("/tickets", params=params, headers=headers)
+        assert respuesta.status_code == 200, params
+        assert ticket in respuesta.json(), params
+    ajeno = cliente.get("/tickets", params={"cliente": "sur"}, headers=headers)
+    assert ajeno.status_code == 200
+    assert ticket not in ajeno.json()
+
+
+def test_r10_el_filtro_de_texto_es_literal(cliente):
+    headers = encabezado(cliente)
+    con_porcentaje = crear(cliente, headers, titulo="100% listo")
+    crear(cliente, headers, titulo="1000 listo")
+    porcentaje = cliente.get("/tickets", params={"titulo": "100%"}, headers=headers)
+    assert porcentaje.status_code == 200
+    assert porcentaje.json() == [con_porcentaje]
+
+    con_guion = crear(cliente, headers, titulo="a_b")
+    crear(cliente, headers, titulo="axb")
+    guion = cliente.get("/tickets", params={"titulo": "a_b"}, headers=headers)
+    assert guion.status_code == 200
+    assert guion.json() == [con_guion]
+
+    con_barra = crear(cliente, headers, titulo="a\\b")
+    barra = cliente.get("/tickets", params={"titulo": "a\\b"}, headers=headers)
+    assert barra.status_code == 200
+    assert barra.json() == [con_barra]
+
+
+def test_r24_el_filtro_de_texto_distingue_acentos(cliente):
+    headers = encabezado(cliente)
+    acentuado = crear(cliente, headers, cliente="Ácme")
+    sin_acento = crear(cliente, headers, cliente="Acme")
+    minuscula = cliente.get("/tickets", params={"cliente": "ácme"}, headers=headers)
+    assert minuscula.status_code == 200
+    assert acentuado in minuscula.json()
+    assert sin_acento not in minuscula.json()
+    plano = cliente.get("/tickets", params={"cliente": "acme"}, headers=headers)
+    assert plano.status_code == 200
+    assert sin_acento in plano.json()
+    assert acentuado not in plano.json()
+
+
+def test_r24_el_filtro_no_colapsa_espacios_internos(cliente):
+    headers = encabezado(cliente)
+    ticket = crear(cliente, headers, titulo="corte de red")
+    doble = cliente.get("/tickets", params={"titulo": "corte  de"}, headers=headers)
+    simple = cliente.get("/tickets", params={"titulo": "corte de"}, headers=headers)
+    assert doble.status_code == 200
+    assert simple.status_code == 200
+    assert ticket not in doble.json()
+    assert ticket in simple.json()
+
+
 def test_r7_el_listado_sale_por_id_ascendente(cliente):
     headers = encabezado(cliente)
     primero = crear(cliente, headers)
