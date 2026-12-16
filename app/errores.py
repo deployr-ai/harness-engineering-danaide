@@ -8,6 +8,33 @@ OBLIGATORIOS = {
     "contrasena": "contrasena_obligatoria",
 }
 
+TEXTOS = (
+    ("titulo", "titulo_obligatorio", "titulo_invalido"),
+    ("cliente", "cliente_obligatorio", "cliente_invalido"),
+    ("descripcion", "descripcion_obligatoria", "descripcion_invalida"),
+)
+LISTAS_OBLIGATORIAS = (
+    ("prioridad", "prioridad_obligatoria"),
+    ("categoria", "categoria_obligatoria"),
+)
+
+
+def codigo_alta(cuerpo: object) -> str | None:
+    if not isinstance(cuerpo, dict):
+        return "campo_no_permitido"
+    for campo, obligatorio, invalido in TEXTOS:
+        if campo not in cuerpo:
+            return obligatorio
+        valor = cuerpo[campo]
+        if not isinstance(valor, str):
+            return invalido
+        if valor.strip() == "":
+            return obligatorio
+    for campo, obligatorio in LISTAS_OBLIGATORIAS:
+        if campo not in cuerpo:
+            return obligatorio
+    return None
+
 
 def error(status_code: int, codigo: str) -> JSONResponse:
     return JSONResponse(status_code=status_code, content={"detail": codigo})

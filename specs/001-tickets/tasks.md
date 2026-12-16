@@ -14,7 +14,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 | [x] T4 Alta | sí | R1, R16, R29 | T2 |
 | [x] T5 Token en las tres operaciones | sí | R14 | T4 |
 | [x] T6 Rol que no es agente | | R15, R31 | T4 |
-| T7 Campos del alta | | R2, R22, R28 | T3, T4 |
+| [x] T7 Campos del alta | | R2, R22, R28 | T3, T4 |
 | T8 Prioridad | | R3 | T3, T4 |
 | T9 Categoría | | R4 | T3, T4 |
 | [x] T10 Consulta | | R5 | T4 |
@@ -120,7 +120,7 @@ T3 puede hacerse en paralelo con T4. T7, T8, T9, T16, T19 y T20 esperan también
 
 **Código.** Con firma válida y rol distinto de `agente`, responder 403 `rol_no_autorizado` antes de buscar el ticket.
 
-## T7 — Campos del alta
+## [x] T7 — Campos del alta
 
 - Criterios: R2, R22, R28
 - Depende de: T3, T4

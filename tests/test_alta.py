@@ -64,6 +64,55 @@ def test_r1_acepta_cada_prioridad_y_cada_categoria(cliente):
         assert respuesta.json()["categoria"] == categoria
 
 
+def test_r2_rechaza_alta_sin_campo_o_en_blanco(cliente):
+    headers = encabezado(cliente)
+    textos = {
+        "titulo": ("titulo_obligatorio", "titulo_invalido"),
+        "cliente": ("cliente_obligatorio", "cliente_invalido"),
+        "descripcion": ("descripcion_obligatoria", "descripcion_invalida"),
+    }
+    for campo, (obligatorio, invalido) in textos.items():
+        for valor in ("", "   "):
+            respuesta = cliente.post(
+                "/tickets",
+                json={**CUERPO, campo: valor},
+                headers=headers,
+            )
+            assert respuesta.status_code == 422, (campo, valor)
+            assert respuesta.json() == {"detail": obligatorio}
+        cuerpo = dict(CUERPO)
+        del cuerpo[campo]
+        ausente = cliente.post("/tickets", json=cuerpo, headers=headers)
+        assert ausente.status_code == 422, campo
+        assert ausente.json() == {"detail": obligatorio}
+        numero = cliente.post(
+            "/tickets",
+            json={**CUERPO, campo: 12},
+            headers=headers,
+        )
+        assert numero.status_code == 422, campo
+        assert numero.json() == {"detail": invalido}
+    for campo, codigo in (
+        ("prioridad", "prioridad_obligatoria"),
+        ("categoria", "categoria_obligatoria"),
+    ):
+        cuerpo = dict(CUERPO)
+        del cuerpo[campo]
+        respuesta = cliente.post("/tickets", json=cuerpo, headers=headers)
+        assert respuesta.status_code == 422, campo
+        assert respuesta.json() == {"detail": codigo}
+
+
+def test_r22_informa_un_solo_error_de_alta(cliente):
+    headers = encabezado(cliente)
+    cuerpo = dict(CUERPO)
+    del cuerpo["titulo"]
+    del cuerpo["cliente"]
+    respuesta = cliente.post("/tickets", json=cuerpo, headers=headers)
+    assert respuesta.status_code == 422
+    assert respuesta.json() == {"detail": "titulo_obligatorio"}
+
+
 def test_r1_el_identificador_es_entero_y_crece(cliente):
     headers = encabezado(cliente)
     primera = cliente.post("/tickets", json=CUERPO, headers=headers)

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import TOKEN_HORAS, TOKEN_SECRETO
 from app.db import engine
-from app.errores import validacion
+from app.errores import codigo_alta, validacion
 from app.modelos import Base, Ticket, Usuario
 from app.semilla import cargar, hasher
 
@@ -30,14 +30,6 @@ app.add_exception_handler(RequestValidationError, validacion)
 class Credenciales(BaseModel):
     usuario: str
     contrasena: str
-
-
-class TicketNuevo(BaseModel):
-    titulo: str
-    cliente: str
-    descripcion: str
-    prioridad: str
-    categoria: str
 
 
 def exigir_agente(authorization: str | None = Header(default=None)):
@@ -97,14 +89,17 @@ def iniciar_sesion(cuerpo: Credenciales):
 
 
 @app.post("/tickets", status_code=201)
-def crear_ticket(cuerpo: TicketNuevo, _agente=Depends(exigir_agente)):
+def crear_ticket(cuerpo: dict, _agente=Depends(exigir_agente)):
+    codigo = codigo_alta(cuerpo)
+    if codigo is not None:
+        raise HTTPException(status_code=422, detail=codigo)
     with Session(engine) as sesion:
         ticket = Ticket(
-            titulo=cuerpo.titulo,
-            cliente=cuerpo.cliente,
-            descripcion=cuerpo.descripcion,
-            prioridad=cuerpo.prioridad,
-            categoria=cuerpo.categoria,
+            titulo=cuerpo["titulo"],
+            cliente=cuerpo["cliente"],
+            descripcion=cuerpo["descripcion"],
+            prioridad=cuerpo["prioridad"],
+            categoria=cuerpo["categoria"],
             estado="abierto",
             nivel=1,
         )
