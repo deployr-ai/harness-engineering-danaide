@@ -11,7 +11,7 @@ Institute: https://inspect.aisi.org.uk/. Una eval es un Task con tres piezas:
 
 Uso (desde la raíz del repo):
 
-    pip install inspect-ai openai            # o anthropic, google-genai, según el proveedor
+    pip install -r evals/requirements-inspect.txt   # en un venv propio: ver docs/kit-clase-05.md
     inspect eval evals/inspect_spec.py --model openai/<modelo>
     inspect eval evals/inspect_spec.py --model openai/<modelo> --limit 2       # solo dos historias
     inspect eval evals/inspect_spec.py --model openai/<a> --model-role grader=anthropic/<b>

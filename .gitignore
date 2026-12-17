@@ -1,3 +1,5 @@
 # Logs de Inspect: guardan todo lo que se le mandó al modelo.
 logs/
 __pycache__/
+# Entorno virtual de la eval de Inspect.
+.venv-inspect/
