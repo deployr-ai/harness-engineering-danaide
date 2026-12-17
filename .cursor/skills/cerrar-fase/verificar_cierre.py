@@ -4,7 +4,8 @@ Uso: python .cursor/skills/cerrar-fase/verificar_cierre.py
 Un test se vincula por su nombre test_r<N>_...; la revisión humana sigue siendo necesaria para
 verificar el contenido de cada test.
 
-Ajustar al repo del grupo: COMANDO_TESTS (abajo). Si pytest no corre o falla, el verificador
+En este repo corre con el Python del venv (.venv) contra Postgres del compose
+(docker compose up -d db). Si pytest no corre o falla, el verificador
 igual lista qué criterios tienen un test con su nombre y cuáles no, y no marca nada.
 """
 import re
@@ -15,6 +16,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Comando de tests. El verificador le agrega --junitxml=<archivo> al final.
+# Corre con el Python que ejecuta el script (.venv/Scripts/python) y la base en localhost:5432.
 # Con Docker, por ejemplo: ['docker', 'compose', 'run', '--rm', '-v', '{tmp}:/tmp/cierre', 'api',
 # 'pytest', 'tests', '-q'] y REPORTE_EN_CONTENEDOR = '/tmp/cierre/pytest.xml'.
 COMANDO_TESTS = [sys.executable, '-m', 'pytest', 'tests', '-q']

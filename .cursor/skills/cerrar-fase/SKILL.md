@@ -9,14 +9,15 @@ disable-model-invocation: true
 Lleva una fase terminada hasta el PR. **No mergea**: el merge lo hace una persona del grupo después
 de revisar.
 
-> Ajustar al repo del grupo: el comando y la carpeta de tests van en `COMANDO_TESTS` y
-> `CARPETA_TESTS`, al principio de `verificar_cierre.py` (con Docker, ahí va el comando del compose).
+En este repo: ramas `MDA-n-<tema>`, specs en `specs/NNN-<tema>/spec.md`, tests en `tests/`
+con nombre `test_r<n>_...`. Antes de verificar, la base tiene que estar arriba:
+`docker compose up -d db`.
 
 ## Pasos
 
 1. **Fase.** Sacar la historia `MDA-n` del nombre de la rama y buscar su spec en
    `specs/*/spec.md`. Si no hay spec, frenar: sin spec no hay fase que cerrar.
-2. **Verificación.** Ejecutar `python .cursor/skills/cerrar-fase/verificar_cierre.py`. Este comando
+2. **Verificación.** Ejecutar `.venv/Scripts/python .cursor/skills/cerrar-fase/verificar_cierre.py` (en Linux o macOS, `.venv/bin/python`). Este comando
    identifica la fase y el spec, corre los tests, comprueba un test aprobado por cada criterio y
    recién entonces marca la casilla del backlog. No marques la casilla por otra vía.
 3. **Si dice «NO SE CIERRA».** Mostrar su salida: qué criterios tienen test y cuáles no, o por qué
@@ -39,6 +40,7 @@ de revisar.
    el fork de `git remote get-url origin` y usar
    `gh pr create --repo <usuario>/<fork> --base main --title "MDA-n: <título>" --body-file <archivo>`.
    Sin `--repo`, con un remoto `upstream`, `gh` puede apuntar al repo de la cursada. Si no hay `gh`,
-   mostrar el cuerpo para pegarlo y recordar que en la web la *base repository* es el fork.
+   guardar el cuerpo en un archivo, mostrarlo para pegarlo y recordar que en la web la
+   *base repository* es `eromero-ultraip/harness-engineering-danaide-grupo-06`, no `deployr-ai/...`.
 6. **Replanning.** Releer las fases que siguen en el backlog y proponer cambios de orden o de tamaño,
    con una línea de por qué. No cambiar el backlog sin OK del equipo.

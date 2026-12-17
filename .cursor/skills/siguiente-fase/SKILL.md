@@ -9,8 +9,8 @@ disable-model-invocation: true
 Arranca una fase nueva, del backlog al spec. **No planifica ni escribe código**: termina cuando el
 spec está escrito y el equipo lo revisó.
 
-> Ajustar al repo del grupo: si sus rutas o nombres difieren (otra carpeta de specs, otro formato de
-> rama), cambiar este archivo, no el pedido al agente.
+En este repo: specs en `specs/NNN-<tema>/` (la primera es `001-tickets`), ramas `MDA-n-<tema>`
+desde `main` del fork (`origin`), historias en la sección «Historias cargadas en Jira» del README.
 
 ## Pasos
 
@@ -20,7 +20,7 @@ spec está escrito y el equipo lo revisó.
 2. **Historia.** Leer la historia `MDA-n`:
    - si está conectado el MCP de GitHub, leer el issue cuyo título empieza con `MDA-n`;
    - si no, leer la sección «Historias cargadas en Jira» del `README.md`.
-3. **Rama.** Desde la rama base del grupo (normalmente `main`, actualizada con `git pull`):
+3. **Rama.** Desde la rama base del grupo (`main`, actualizada con `git pull origin main`):
    `git switch -c MDA-n-<slug>` (slug corto en minúsculas, con guiones). Si no está claro cuál es la
    rama base, preguntar.
 4. **Contexto.** Leer `constitution.md` y los specs de las fases ya cerradas, para no repetir lo que
