@@ -76,7 +76,7 @@ def test_r13_credenciales_invalidas_no_entregan_token(cliente):
         assert respuesta.json() == {"detail": "credenciales_invalidas"}
 
 
-def test_r13_sesion_sin_usuario_o_contrasena_se_rechaza(cliente):
+def test_r30_sesion_sin_usuario_o_contrasena_se_rechaza(cliente):
     for cuerpo, codigo in (
         ({"contrasena": "agente-sintetico"}, "usuario_obligatorio"),
         ({"usuario": "agente"}, "contrasena_obligatoria"),
