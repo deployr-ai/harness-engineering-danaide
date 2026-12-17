@@ -78,13 +78,10 @@ def test_r31_un_rol_que_no_es_agente_se_rechaza(cliente):
         algorithm="HS256",
     )
     for token in (otro, sin_rol):
-        respuesta = cliente.post(
-            "/tickets",
-            json=CUERPO,
-            headers={"Authorization": f"Bearer {token}"},
-        )
-        assert respuesta.status_code == 403
-        assert respuesta.json() == {"detail": "rol_no_autorizado"}
+        headers = {"Authorization": f"Bearer {token}"}
+        for respuesta in operaciones(cliente, headers):
+            assert respuesta.status_code == 403
+            assert respuesta.json() == {"detail": "rol_no_autorizado"}
 
 
 def test_r14_rechaza_un_token_vencido(cliente):
