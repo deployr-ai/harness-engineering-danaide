@@ -223,3 +223,22 @@ def test_r16_el_identificador_es_entero_mayor_o_igual_a_1_y_crece(cliente):
         assert type(identificador) is int
         assert identificador >= 1
     assert ids[0] < ids[1] < ids[2]
+
+
+def test_r28_rechaza_titulo_cliente_o_descripcion_que_no_son_texto(cliente):
+    headers = encabezado(cliente)
+    codigos = {
+        "titulo": "titulo_invalido",
+        "cliente": "cliente_invalido",
+        "descripcion": "descripcion_invalida",
+    }
+    for campo, codigo in codigos.items():
+        for valor in (12, 1.5, True, ["texto"], {"texto": "x"}):
+            respuesta = cliente.post(
+                "/tickets",
+                json={**CUERPO, campo: valor},
+                headers=headers,
+            )
+            assert respuesta.status_code == 422, (campo, valor)
+            assert respuesta.json() == {"detail": codigo}, (campo, valor)
+    assert cliente.get("/tickets", headers=headers).json() == []
