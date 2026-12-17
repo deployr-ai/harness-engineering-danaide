@@ -214,3 +214,41 @@ def test_r17_el_listado_sale_por_id_ascendente(cliente):
     assert respuesta.status_code == 200
     ids = [ticket["id"] for ticket in respuesta.json()]
     assert ids == [900000001, 900000002, 900000003]
+
+
+CAMPOS_TICKET = {
+    "id",
+    "titulo",
+    "cliente",
+    "descripcion",
+    "prioridad",
+    "categoria",
+    "estado",
+    "nivel",
+}
+
+
+def test_r29_forma_exacta_de_ticket_listado_y_sesion(cliente):
+    sesion = cliente.post(
+        "/sesion",
+        json={"usuario": "agente", "contrasena": "agente-sintetico"},
+    )
+    assert sesion.status_code == 200
+    assert set(sesion.json()) == {"token", "tipo"}
+    assert sesion.json()["tipo"] == "bearer"
+    headers = {"Authorization": f"Bearer {sesion.json()['token']}"}
+
+    alta = cliente.post("/tickets", json=CUERPO, headers=headers)
+    assert alta.status_code == 201
+    ticket = alta.json()
+    assert set(ticket) == CAMPOS_TICKET
+    assert ticket["estado"] == "abierto"
+    assert type(ticket["nivel"]) is int and ticket["nivel"] == 1
+
+    consulta = cliente.get(f"/tickets/{ticket['id']}", headers=headers)
+    assert consulta.status_code == 200
+    assert consulta.json() == ticket
+
+    listado = cliente.get("/tickets", headers=headers)
+    assert listado.status_code == 200
+    assert listado.json() == [ticket]
