@@ -106,6 +106,39 @@ git checkout upstream/referencia/clase-04 -- .github gates evals .cursor .cursor
 Después, habilitar las Actions en la pestaña **Actions** del fork y abrir el PR de `gates` al `main`
 del fork. Un gate en rojo es un hallazgo, no un error del kit.
 
+## Kit de evals con Inspect (clase 5)
+
+La rama `referencia/clase-05` trae una eval de specs hecha con [Inspect](https://inspect.aisi.org.uk/):
+un modelo escribe el spec de cada historia y dos scorers lo puntúan, uno determinista (la eval de la
+clase 4) y un modelo como juez con rúbrica. Sirve para medir la skill de specs del grupo y comparar
+modelos. Trae solo `evals/inspect_spec.py`, sus dependencias y el doc: necesita el kit de la clase 4
+ya mergeado. El detalle, en `docs/kit-clase-05.md` de esa rama.
+
+Para traerlo al fork, en una rama nueva `evals` que sale de `main`:
+
+```bash
+git switch main
+git pull
+git remote add upstream https://github.com/deployr-ai/harness-engineering-danaide.git  # si no está
+git fetch upstream referencia/clase-05
+git switch -c evals
+git checkout upstream/referencia/clase-05 -- evals/inspect_spec.py evals/requirements-inspect.txt docs/kit-clase-05.md
+```
+
+Después, sumar `logs/`, `.venv-inspect/` y `__pycache__/` al `.gitignore`, instalar en un entorno
+virtual propio y correr primero la prueba sin costo:
+
+```bash
+python -m venv .venv-inspect
+source .venv-inspect/bin/activate        # en PowerShell: .venv-inspect\Scripts\Activate.ps1
+pip install -r evals/requirements-inspect.txt
+inspect eval evals/inspect_spec.py --model mockllm/model --limit 2
+inspect view
+```
+
+La corrida con un modelo de verdad necesita la clave del proveedor en una variable de entorno, nunca
+en el repo. No corre en el CI: cada corrida cuesta.
+
 ## Cómo trabajamos
 
 - `constitution.md`: los acuerdos del proyecto. Cambian poco y con acuerdo del equipo.
