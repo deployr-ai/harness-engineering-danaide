@@ -17,7 +17,7 @@ con nombre `test_r<n>_...`. Antes de verificar, la base tiene que estar arriba:
 
 1. **Fase.** Sacar la historia `MDA-n` del nombre de la rama y buscar su spec en
    `specs/*/spec.md`. Si no hay spec, frenar: sin spec no hay fase que cerrar.
-2. **Verificación.** Ejecutar `.venv/Scripts/python .cursor/skills/cerrar-fase/verificar_cierre.py` (en Linux o macOS, `.venv/bin/python`). Este comando
+2. **Verificación.** Ejecutar `.venv/Scripts/python .claude/skills/cerrar-fase/verificar_cierre.py` (en Linux o macOS, `.venv/bin/python`). Este comando
    identifica la fase y el spec, corre los tests, comprueba un test aprobado por cada criterio y
    recién entonces marca la casilla del backlog. No marques la casilla por otra vía.
 3. **Si dice «NO SE CIERRA».** Mostrar su salida: qué criterios tienen test y cuáles no, o por qué
