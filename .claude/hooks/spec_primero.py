@@ -1,30 +1,38 @@
-"""Hook preToolUse de Cursor: primero el spec, después el código.
+"""Hook PreToolUse de Claude Code: primero el spec, después el código.
 
 Frena la edición de código si la rama no es de una fase (MDA-n) o si la fase no tiene su
-specs/*/spec.md. Deja editar siempre specs/, docs/, .cursor/ y los .md: el spec se puede escribir
+specs/*/spec.md. Deja editar siempre specs/, docs/, .claude/ y los .md: el spec se puede escribir
 sin spec.
 
-Recibe el evento como JSON por stdin y responde JSON por stdout. Ante cualquier error inesperado
-deja pasar (falla abierto): es un freno de equipo, no un control de seguridad.
+Recibe el evento como JSON por stdin. Para dejar pasar no imprime nada (sigue el flujo normal de
+permisos); para frenar responde un JSON con permissionDecision «deny». Ante cualquier error
+inesperado deja pasar (falla abierto): es un freno de equipo, no un control de seguridad.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-LIBRES = ("specs/", "docs/", ".cursor/", ".github/")
+LIBRES = ("specs/", "docs/", ".claude/", ".github/")
 CLAVE = re.compile(r"MDA-\d+", re.IGNORECASE)
 
 
 def responder(permiso, usuario="", agente=""):
-    salida = {"permission": permiso}
-    if usuario:
-        salida["user_message"] = usuario
-    if agente:
-        salida["agent_message"] = agente
-    print(json.dumps(salida))
+    """«allow» no imprime nada: no saltea los permisos de Claude Code. «deny» frena la herramienta."""
+    if permiso == "deny":
+        salida = {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": agente or usuario,
+            }
+        }
+        if usuario:
+            salida["systemMessage"] = usuario
+        print(json.dumps(salida, ensure_ascii=False))
     sys.exit(0)
 
 
@@ -65,13 +73,13 @@ def main():
     except json.JSONDecodeError:
         responder("allow")
 
-    raiz = Path.cwd()
+    raiz = Path(os.environ.get("CLAUDE_PROJECT_DIR") or evento.get("cwd") or Path.cwd())
     rutas = [relativa(r, raiz) for r in rutas_del_evento(evento)]
     if not rutas or all(es_libre(r) for r in rutas):
         responder("allow")
 
     rama = subprocess.run(
-        ["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=raiz, capture_output=True, text=True
     ).stdout.strip()
     clave = CLAVE.search(rama)
     if not clave:

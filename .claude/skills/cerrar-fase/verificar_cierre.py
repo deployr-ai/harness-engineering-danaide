@@ -1,6 +1,6 @@
 """Verifica la fase y marca el backlog solo si cada criterio tiene un test aprobado.
 
-Uso: python .cursor/skills/cerrar-fase/verificar_cierre.py
+Uso: python .claude/skills/cerrar-fase/verificar_cierre.py
 Un test se vincula por su nombre test_r<N>_...; la revisión humana sigue siendo necesaria para
 verificar el contenido de cada test.
 
