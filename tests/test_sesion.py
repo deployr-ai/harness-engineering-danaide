@@ -25,7 +25,7 @@ def test_r12_credenciales_validas_entregan_token(cliente):
         assert cuerpo["tipo"] == "bearer"
 
 
-def test_r12_el_token_dura_ocho_horas(cliente):
+def test_r18_el_token_dura_ocho_horas(cliente):
     respuesta = cliente.post(
         "/sesion",
         json={"usuario": "agente", "contrasena": "agente-sintetico"},
