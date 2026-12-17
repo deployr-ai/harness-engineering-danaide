@@ -210,3 +210,16 @@ def test_r1_el_identificador_es_entero_y_crece(cliente):
     assert type(primero) is int
     assert type(segundo) is int
     assert segundo > primero
+
+
+def test_r16_el_identificador_es_entero_mayor_o_igual_a_1_y_crece(cliente):
+    headers = encabezado(cliente)
+    ids = []
+    for _ in range(3):
+        respuesta = cliente.post("/tickets", json=CUERPO, headers=headers)
+        assert respuesta.status_code == 201
+        ids.append(respuesta.json()["id"])
+    for identificador in ids:
+        assert type(identificador) is int
+        assert identificador >= 1
+    assert ids[0] < ids[1] < ids[2]
