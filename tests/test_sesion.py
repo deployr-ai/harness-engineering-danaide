@@ -85,3 +85,30 @@ def test_r30_sesion_sin_usuario_o_contrasena_se_rechaza(cliente):
         respuesta = cliente.post("/sesion", json=cuerpo)
         assert respuesta.status_code == 422, cuerpo
         assert respuesta.json() == {"detail": codigo}
+
+
+def test_r19_carga_agente_y_operaciones_con_comparacion_exacta(cliente):
+    for usuario, contrasena in (
+        ("agente", "agente-sintetico"),
+        ("operaciones", "operaciones-sintetico"),
+    ):
+        respuesta = cliente.post(
+            "/sesion",
+            json={"usuario": usuario, "contrasena": contrasena},
+        )
+        assert respuesta.status_code == 200, usuario
+        datos = jwt.decode(
+            respuesta.json()["token"],
+            app.config.TOKEN_SECRETO,
+            algorithms=["HS256"],
+        )
+        assert datos["sub"] == usuario
+        assert datos["rol"] == usuario
+        for variante in (
+            {"usuario": usuario.upper(), "contrasena": contrasena},
+            {"usuario": f" {usuario}", "contrasena": contrasena},
+            {"usuario": usuario, "contrasena": contrasena.upper()},
+            {"usuario": usuario, "contrasena": f"{contrasena} "},
+        ):
+            rechazo = cliente.post("/sesion", json=variante)
+            assert rechazo.status_code == 401, variante
