@@ -71,6 +71,38 @@ class CierreTest(unittest.TestCase):
         self.assertIn('con test por nombre: R1', salida)
         self.assertIn('sin test: R2', salida)
 
+    def marcar_cerrada(self):
+        self.backlog.write_text('- [x] [MDA-2](x) Ensayo\n', encoding='utf-8')
+
+    def test_ya_cerrada_sigue_verde(self):
+        self.marcar_cerrada()
+        antes = self.backlog.read_bytes()
+        self.verificar('def test_r1_ok(): assert True\ndef test_r2_ok(): assert True\n', True)
+        self.assertEqual(self.backlog.read_bytes(), antes)
+
+    def test_ya_cerrada_ya_no_pasa_se_desmarca(self):
+        casos = {
+            'test que falla': ('def test_r1_ok(): assert True\ndef test_r2_error(): assert False\n', None),
+            'criterio sin test': ('def test_r1_ok(): assert True\n', None),
+            'criterio repetido': ('def test_r1_ok(): assert True\n', '# MDA-2\n- **R1.** Uno\n- **R1.** Otro\n'),
+            'sin spec': ('def test_r1_ok(): assert True\n', '# Otra fase\n- **R1.** Uno\n'),
+        }
+        for nombre, (codigo, spec) in casos.items():
+            with self.subTest(caso=nombre):
+                self.marcar_cerrada()
+                if spec is not None:
+                    self.spec.write_text(spec, encoding='utf-8')
+                salida = self.verificar(codigo, False)
+                self.assertIn('- [ ] [MDA-2](x) Ensayo', self.backlog.read_text(encoding='utf-8'))
+                self.assertIn('desmarcada', salida)
+
+    def test_rama_sin_fase_no_toca_casilla_cerrada(self):
+        self.marcar_cerrada()
+        subprocess.run(['git', 'checkout', '-q', '-b', 'otra-rama'], cwd=self.root, check=True)
+        result = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.root, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('[x]', self.backlog.read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()
