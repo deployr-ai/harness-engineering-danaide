@@ -1,3 +1,5 @@
+import time
+
 import jwt
 from sqlalchemy import text
 
@@ -39,6 +41,7 @@ def test_r18_el_token_dura_ocho_horas(cliente):
     assert datos["sub"] == "agente"
     assert datos["rol"] == "agente"
     assert datos["exp"] - datos["iat"] == OCHO_HORAS
+    assert abs(datos["iat"] - time.time()) < 60
 
 
 def test_r12_la_contrasena_no_se_guarda_en_claro(cliente):
@@ -107,8 +110,11 @@ def test_r19_carga_agente_y_operaciones_con_comparacion_exacta(cliente):
         for variante in (
             {"usuario": usuario.upper(), "contrasena": contrasena},
             {"usuario": f" {usuario}", "contrasena": contrasena},
+            {"usuario": f"{usuario} ", "contrasena": contrasena},
             {"usuario": usuario, "contrasena": contrasena.upper()},
+            {"usuario": usuario, "contrasena": f" {contrasena}"},
             {"usuario": usuario, "contrasena": f"{contrasena} "},
         ):
             rechazo = cliente.post("/sesion", json=variante)
             assert rechazo.status_code == 401, variante
+            assert rechazo.json() == {"detail": "credenciales_invalidas"}, variante
