@@ -20,8 +20,8 @@ Cuando te invocan:
    mientras revisás: usá ese orden y declarala en la salida. Compará los cambios de la fase desde el
    ancestro común con esa base (`git diff <base>...HEAD`).
 3. Para distinguir la etapa, considerá código de la aplicación y sus tests. Ignorá archivos del
-   harness y configuración como `.cursor/`, `.github/`, `AGENTS.md`, `CLAUDE.md`, `docs/` y
-   `specs/`: un hook Python en `.cursor/` no es implementación de la fase.
+   harness y configuración como `.claude/`, `.github/`, `AGENTS.md`, `CLAUDE.md`, `docs/` y
+   `specs/`: un hook Python en `.claude/` no es implementación de la fase.
    Si el diff no trae código de aplicación ni tests, revisá el spec y no pidas tests ni
    implementación, que llegan después del plan.
    - **Criterios:** cada `R<n>` es testeable y tiene un solo «shall».

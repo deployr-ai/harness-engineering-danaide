@@ -15,8 +15,9 @@ leela antes de proponer cambios.
 | `specs/NNN-<tema>/plan.md`, `tasks.md` | Decisiones y tareas `T<n>` con su test | Antes de cada tarea |
 | `app/` | La API (FastAPI + SQLAlchemy) | Al implementar una tarea |
 | `tests/` | pytest; fixture `cliente` en `conftest.py` | Al escribir el test de una tarea |
-| `.claude/skills/`, `.cursor/skills/` | Skills `siguiente-fase` y `cerrar-fase` | Al empezar o cerrar una fase |
-| `.claude/agents/`, `.cursor/agents/` | Subagente `revisor` | Antes de abrir un PR |
+| `.claude/skills/` | Skills `siguiente-fase` y `cerrar-fase` | Al empezar o cerrar una fase |
+| `.claude/agents/` | Subagente `revisor` | Antes de abrir un PR |
+| `.claude/hooks/`, `.claude/settings.json` | Hook `spec_primero`: frena editar código fuera de una rama `MDA-n` o sin su spec | Si un `Write`/`Edit` aparece bloqueado |
 | `docs/` | Material de la cursada (MCP de GitHub) | Si hace falta |
 
 ## Cómo se corre

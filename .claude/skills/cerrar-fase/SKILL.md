@@ -10,14 +10,20 @@ Lleva una fase terminada hasta el PR. **No mergea**: el merge lo hace una person
 de revisar.
 
 En este repo: ramas `MDA-n-<tema>`, specs en `specs/NNN-<tema>/spec.md`, tests en `tests/`
-con nombre `test_r<n>_...`. Antes de verificar, la base tiene que estar arriba:
-`docker compose up -d db`.
+con nombre `test_r<n>_...`.
+
+## Antes de empezar
+
+- La base tiene que estar arriba: `docker compose up -d db`.
+- El subagente `revisor` ya corrió sobre la rama y cada hallazgo está resuelto o tiene una
+  decisión anotada para el PR. Si no corrió, frenar y pedirlo: el cierre va después de la
+  revisión, no antes.
 
 ## Pasos
 
 1. **Fase.** Sacar la historia `MDA-n` del nombre de la rama y buscar su spec en
    `specs/*/spec.md`. Si no hay spec, frenar: sin spec no hay fase que cerrar.
-2. **Verificación.** Ejecutar `.venv/Scripts/python .cursor/skills/cerrar-fase/verificar_cierre.py` (en Linux o macOS, `.venv/bin/python`). Este comando
+2. **Verificación.** Ejecutar `.venv/Scripts/python .claude/skills/cerrar-fase/verificar_cierre.py` (en Linux o macOS, `.venv/bin/python`). Este comando
    identifica la fase y el spec, corre los tests, comprueba un test aprobado por cada criterio y
    recién entonces marca la casilla del backlog. No marques la casilla por otra vía.
 3. **Si dice «NO SE CIERRA».** Mostrar su salida: qué criterios tienen test y cuáles no, o por qué
@@ -26,15 +32,20 @@ con nombre `test_r<n>_...`. Antes de verificar, la base tiene que estar arriba:
    vuelve al paso 2. **Terminar ahí:** no marcar la casilla y no preparar ni abrir un PR de cierre,
    aunque pidan anotar los faltantes en el PR. Una excepción necesita cambiar primero el proceso con
    el equipo; una respuesta ambigua no autoriza a cerrar.
-4. **Backlog.** La casilla la marca el verificador solo cuando todos los controles pasaron. Verificar
-   el diff antes de seguir. La correspondencia por nombre no prueba que un test sea correcto: el
-   revisor debe leerlo y compararlo con el criterio.
+4. **Backlog.** La casilla la marca el verificador solo cuando todos los controles pasaron. Revisar
+   el diff (solo cambia la línea de la fase en `specs/backlog.md`) y commitearlo como
+   `MDA-n: cerrar fase (backlog)`. Si después cambia código o tests (por ejemplo, por la revisión
+   del PR), volver al paso 2: con la casilla ya marcada, el verificador sale bien sin tocarla si
+   todo sigue aprobado, o la desmarca si algo ya no pasa. La correspondencia por nombre no prueba
+   que un test sea correcto: el revisor debe leerlo y compararlo con el criterio.
 5. **PR.** Escribir el cuerpo del PR:
    - historia y link al spec;
    - la tabla de trazabilidad;
    - decisiones y desvíos: lo que el código descubrió y el spec no decía, y qué se hizo (reintentar,
      replanear o escalar);
    - qué tiene que mirar quien revisa.
+
+   Antes de crear el PR, pushear la rama: `git push -u origin <rama>`.
 
    El PR va **contra el main del fork**, no contra el repo de la cursada. Con `gh` disponible, sacar
    el fork de `git remote get-url origin` y usar
