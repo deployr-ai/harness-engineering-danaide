@@ -13,5 +13,5 @@ Fases en orden de implementación. Una por historia. Se revisa entre fase y fase
 
 - [ ] **[MDA-2](../README.md#historias-cargadas-en-jira)** Asignar y responder tickets. Diferida: no hace falta para marcar y escalar por SLA.
 - [ ] **[MDA-3](../README.md#historias-cargadas-en-jira)** Cerrar tickets. Diferida: no hace falta para marcar y escalar por SLA.
-- [ ] **Nueva (clave pendiente en Jira)** SLA: la primera respuesta y el cierre detienen el reloj. Diferida: necesita responder y cerrar.
+- [ ] **MDA-8** SLA: la primera respuesta y el cierre detienen el reloj. Diferida: necesita responder y cerrar.
 - [ ] **[MDA-7](../README.md#historias-cargadas-en-jira)** Reportes para operaciones: abiertos por nivel y cumplimiento de SLA. Diferida: mide el cumplimiento sobre los vencidos que marca la fase de SLA vencido.
